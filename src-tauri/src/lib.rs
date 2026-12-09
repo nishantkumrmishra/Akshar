@@ -2,25 +2,47 @@ mod hotkey;
 mod migration;
 mod models;
 mod provider;
-mod secrets;
 mod settings;
+mod specs;
+mod voice;
 #[cfg(windows)]
 mod win32;
 
+use std::path::Path;
+use std::sync::Mutex;
+
 use hotkey::{
-    parse_hotkey, set_floating_expanded_internal, FloatingBarState, FloatingStateStore,
-    HotkeyController, FLOATING_COLLAPSED_HEIGHT, FLOATING_COLLAPSED_WIDTH,
+    hide_floating_window_internal, parse_hotkey, set_floating_menu_open_internal,
+    toggle_floating_recording_internal, FloatingBarState, FloatingStateStore, HotkeyController,
+    FLOATING_COLLAPSED_HEIGHT, FLOATING_COLLAPSED_WIDTH,
 };
 use models::{DownloadManager, ModelStatus};
 use provider::{
-    offline_indic::{OfflineEngineCache, OfflineIndicProvider, INDIC_TRANSLITERATE_ID},
-    route_convert,
-    sarvam::SarvamProvider,
-    ConvertRequest, ConvertResponse, ProviderError, ProviderErrorKind,
+    indictrans2::{INDICTRANS2_EN_HI_ID, INDICTRANS2_HI_EN_ID},
+    offline_indic::{
+        is_model_installed_at, resolve_fast_english_voice_model, resolve_translate_model,
+        resolve_voice_model, secondary_models_for_voice_task, OfflineEngineCache,
+        OfflineIndicProvider, INDIC_TRANSLITERATE_ID,
+    },
+    opus_mt::{OPUS_MT_EN_HI_ID, OPUS_MT_HI_EN_ID},
+    route_convert_with_app, ConvertRequest, ConvertResponse, ProviderError, ProviderErrorKind,
 };
-use settings::{AppSettings, ConversionTask, EngineMode, TranslationTone};
+use settings::{AppSettings, ConversionTask};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use voice::moonshine::MOONSHINE_BASE_ID;
 use win32::ForegroundTracker;
+
+#[derive(Default)]
+pub struct VoiceRecorderState(pub Mutex<Option<voice::capture::AudioRecorder>>);
+
+#[derive(serde::Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceDictationResult {
+    pub transcript: String,
+    pub converted_text: String,
+    pub engine_label: String,
+    pub detected_language: Option<String>,
+}
 
 #[derive(serde::Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -29,26 +51,131 @@ struct OpenMainViewPayload {
     tab: Option<String>,
 }
 
+fn resolve_direction_without_dir(cfg: &AppSettings, direction: &str) -> &'static str {
+    let (opus_id, it2_id, explicit) = if direction == "en-hi" {
+        (
+            OPUS_MT_EN_HI_ID,
+            INDICTRANS2_EN_HI_ID,
+            cfg.selected_en_hi_model.as_deref(),
+        )
+    } else {
+        (
+            OPUS_MT_HI_EN_ID,
+            INDICTRANS2_HI_EN_ID,
+            cfg.selected_hi_en_model.as_deref(),
+        )
+    };
+    if explicit == Some(opus_id) {
+        return opus_id;
+    }
+    if explicit == Some(it2_id) {
+        return it2_id;
+    }
+    if specs::detect_system_specs().tier == "high" {
+        it2_id
+    } else {
+        opus_id
+    }
+}
+
+pub(crate) fn planned_engine_label_with_dir(cfg: &AppSettings, base_dir: Option<&Path>) -> String {
+    match cfg.task {
+        ConversionTask::HinglishToHindi | ConversionTask::HindiToHinglish => {
+            "Offline · Indic-Transliterate".to_string()
+        }
+        ConversionTask::HindiToEnglish => {
+            let chosen = match base_dir {
+                Some(dir) => resolve_translate_model(dir, cfg, "hi-en").0,
+                None => resolve_direction_without_dir(cfg, "hi-en"),
+            };
+            format!(
+                "Offline · {}",
+                OfflineIndicProvider::model_display_name(chosen)
+            )
+        }
+        ConversionTask::EnglishToHindi => {
+            let chosen = match base_dir {
+                Some(dir) => resolve_translate_model(dir, cfg, "en-hi").0,
+                None => resolve_direction_without_dir(cfg, "en-hi"),
+            };
+            format!(
+                "Offline · {}",
+                OfflineIndicProvider::model_display_name(chosen)
+            )
+        }
+        ConversionTask::HinglishToEnglish => {
+            let chosen = match base_dir {
+                Some(dir) => resolve_translate_model(dir, cfg, "hi-en").0,
+                None => resolve_direction_without_dir(cfg, "hi-en"),
+            };
+            format!(
+                "Offline · Indic-Transliterate + {}",
+                OfflineIndicProvider::model_display_name(chosen)
+            )
+        }
+        ConversionTask::EnglishDictate | ConversionTask::EnglishDictateRaw => {
+            let chosen = match base_dir {
+                Some(dir) => resolve_fast_english_voice_model(dir, cfg).0,
+                None => MOONSHINE_BASE_ID,
+            };
+            format!(
+                "Offline · {}",
+                OfflineIndicProvider::model_display_name(chosen)
+            )
+        }
+    }
+}
+
+pub(crate) fn planned_engine_label(cfg: &AppSettings) -> String {
+    planned_engine_label_with_dir(cfg, None)
+}
+
+pub(crate) fn format_provider_label(provider_used: &str) -> String {
+    match provider_used {
+        "offline-indictrans2" => "Offline · IndicTrans2".to_string(),
+        "offline-opus-mt" => "Offline · OPUS-MT".to_string(),
+        "offline-hinglish-to-english" => "Offline · Indic-Transliterate + IndicTrans2".to_string(),
+        "offline-hinglish-to-english-opus" => "Offline · Indic-Transliterate + OPUS-MT".to_string(),
+        "offline-english-dictate" => "Offline · Moonshine Base EN INT8".to_string(),
+        _ => "Offline · Indic-Transliterate".to_string(),
+    }
+}
+
 #[tauri::command]
 fn health_check(app: AppHandle) -> String {
     let Ok(cfg) = settings::load_settings(&app) else {
-        return "Sarvam AI (Online)".to_string();
+        return "Offline · Ready".to_string();
     };
-    match cfg.engine_mode {
-        EngineMode::Online => "Sarvam AI (Online)".to_string(),
-        EngineMode::Offline => {
-            if !cfg.task.supports_offline() {
-                return "Offline · Translation unavailable".to_string();
+    if let Ok(base_dir) = models::models_dir(&app) {
+        let ready = match cfg.task {
+            ConversionTask::HinglishToHindi | ConversionTask::HindiToHinglish => {
+                is_model_installed_at(&base_dir, INDIC_TRANSLITERATE_ID)
             }
-            if let Ok(base_dir) = models::models_dir(&app) {
-                let probe = OfflineIndicProvider::new(base_dir, OfflineEngineCache::default());
-                if probe.is_transliterate_installed() {
-                    return "Offline · Indic-Transliterate".to_string();
-                }
+            ConversionTask::HindiToEnglish => resolve_translate_model(&base_dir, &cfg, "hi-en").1,
+            ConversionTask::EnglishToHindi => resolve_translate_model(&base_dir, &cfg, "en-hi").1,
+            ConversionTask::HinglishToEnglish => {
+                is_model_installed_at(&base_dir, INDIC_TRANSLITERATE_ID)
+                    && resolve_translate_model(&base_dir, &cfg, "hi-en").1
             }
-            "Offline · No model installed".to_string()
+            ConversionTask::EnglishDictate | ConversionTask::EnglishDictateRaw => {
+                resolve_fast_english_voice_model(&base_dir, &cfg).1
+            }
+        };
+        if ready {
+            return planned_engine_label_with_dir(&cfg, Some(&base_dir));
         }
     }
+    "Offline · Model not installed".to_string()
+}
+
+#[tauri::command]
+fn get_system_specs() -> specs::SystemSpecs {
+    specs::detect_system_specs()
+}
+
+#[tauri::command]
+fn list_microphones() -> Result<Vec<voice::capture::MicrophoneDevice>, String> {
+    voice::capture::list_input_devices()
 }
 
 #[tauri::command]
@@ -61,18 +188,50 @@ fn save_settings(
     app: AppHandle,
     hotkey_ctrl: State<'_, HotkeyController>,
     floating_state: State<'_, FloatingStateStore>,
+    voice_state: State<'_, VoiceRecorderState>,
     mut new_settings: AppSettings,
 ) -> Result<AppSettings, String> {
-    let parsed = parse_hotkey(&new_settings.floating_hotkey)?;
-    new_settings.floating_hotkey = parsed.normalized;
+    let parsed_floating = parse_hotkey(&new_settings.floating_hotkey)?;
+    let voice_spec = if new_settings.voice_hotkey.trim().is_empty() {
+        settings::default_voice_hotkey()
+    } else {
+        new_settings.voice_hotkey.clone()
+    };
+    let parsed_voice = parse_hotkey(&voice_spec)?;
+    if parsed_floating.vk == parsed_voice.vk && parsed_floating.modifiers == parsed_voice.modifiers
+    {
+        return Err(format!(
+            "Mini Bar hotkey and Voice Dictation hotkey cannot both be '{}'.",
+            parsed_floating.normalized
+        ));
+    }
+    new_settings.floating_hotkey = parsed_floating.normalized;
+    new_settings.voice_hotkey = parsed_voice.normalized;
+    new_settings.mic_sensitivity =
+        voice::capture::normalize_sensitivity(new_settings.mic_sensitivity);
+    new_settings.selected_microphone = new_settings.selected_microphone.and_then(|s| {
+        let trimmed = s.trim().to_string();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        }
+    });
 
     settings::save_settings(&app, &new_settings)?;
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_always_on_top(new_settings.always_on_top);
     }
 
+    if let Ok(guard) = voice_state.0.lock() {
+        if let Some(rec) = guard.as_ref() {
+            rec.set_sensitivity(new_settings.mic_sensitivity);
+        }
+    }
+
     hotkey_ctrl.reload(
         new_settings.floating_hotkey.clone(),
+        new_settings.voice_hotkey.clone(),
         new_settings.hotkey_mode,
     );
 
@@ -80,16 +239,8 @@ fn save_settings(
     new_settings.to_lang = new_settings.task.to_lang().to_string();
     new_settings.conversion_mode = new_settings.task.conversion_mode_str().to_string();
 
-    let engine_label = match new_settings.engine_mode {
-        EngineMode::Online => "Sarvam AI (Online)".to_string(),
-        EngineMode::Offline => {
-            if !new_settings.task.supports_offline() {
-                "Offline · Translation unavailable".to_string()
-            } else {
-                "Offline · Indic-Transliterate".to_string()
-            }
-        }
-    };
+    let base_dir = models::models_dir(&app).ok();
+    let engine_label = planned_engine_label_with_dir(&new_settings, base_dir.as_deref());
     floating_state.update_and_emit(&app, |s| {
         s.task = new_settings.task;
         s.task_label = new_settings.task.label().to_string();
@@ -97,40 +248,12 @@ fn save_settings(
         s.to_lang = new_settings.to_lang.clone();
         s.conversion_mode = new_settings.conversion_mode.clone();
         s.hotkey_label = new_settings.floating_hotkey.clone();
+        s.voice_hotkey_label = new_settings.voice_hotkey.clone();
         s.hotkey_mode = new_settings.hotkey_mode;
         s.engine_label = engine_label;
     });
     let _ = app.emit("settings-updated", &new_settings);
     Ok(new_settings)
-}
-
-#[tauri::command]
-fn save_api_key(provider_id: String, api_key: String) -> Result<(), String> {
-    secrets::save_api_key(&provider_id, &api_key)
-}
-
-#[tauri::command]
-fn has_api_key(provider_id: String) -> Result<bool, String> {
-    secrets::has_api_key(&provider_id)
-}
-
-#[tauri::command]
-fn delete_api_key(provider_id: String) -> Result<(), String> {
-    secrets::delete_api_key(&provider_id)
-}
-
-#[tauri::command]
-async fn test_api_key(provider_id: String) -> Result<String, String> {
-    let api_key = secrets::get_api_key(&provider_id)?.ok_or_else(|| {
-        "No API key stored in Windows Credential Manager. Save a key first.".to_string()
-    })?;
-
-    match provider_id.as_str() {
-        "sarvam" => SarvamProvider::test_key(&api_key)
-            .await
-            .map_err(|e| e.message),
-        other => Err(format!("Unknown provider: {other}")),
-    }
 }
 
 #[tauri::command]
@@ -165,9 +288,7 @@ fn delete_offline_model(
     engine_cache: State<'_, OfflineEngineCache>,
     model_id: String,
 ) -> Result<(), String> {
-    if model_id == INDIC_TRANSLITERATE_ID {
-        engine_cache.invalidate_indic();
-    }
+    engine_cache.invalidate_model(&model_id);
     models::delete_model(&app, &downloads, &model_id)
 }
 
@@ -178,7 +299,6 @@ async fn convert_text(
     floating_state: State<'_, FloatingStateStore>,
     text: String,
     task: ConversionTask,
-    tone: Option<TranslationTone>,
 ) -> Result<ConvertResponse, ProviderError> {
     let cfg = settings::load_settings(&app)
         .map_err(|e| ProviderError::new(ProviderErrorKind::Unsupported, e))?;
@@ -186,26 +306,16 @@ async fn convert_text(
         .map_err(|e| ProviderError::new(ProviderErrorKind::Unsupported, e))?;
 
     let original = text.clone();
-    let effective_tone = tone.unwrap_or(cfg.translation_tone);
-    let res = route_convert(
+    let res = route_convert_with_app(
         &base_dir,
         &engine_cache,
         &cfg,
-        ConvertRequest {
-            text,
-            task,
-            tone: effective_tone,
-        },
+        ConvertRequest { text, task },
+        Some(app.clone()),
     )
     .await?;
 
-    let engine_label = if res.used_fallback {
-        "Offline · Indic-Transliterate (fallback)".to_string()
-    } else if res.provider_used == "offline-indic-transliterate" {
-        "Offline · Indic-Transliterate".to_string()
-    } else {
-        "Sarvam AI (Online)".to_string()
-    };
+    let engine_label = format_provider_label(&res.provider_used);
 
     floating_state.update_and_emit(&app, |s| {
         s.original_text = original;
@@ -216,12 +326,169 @@ async fn convert_text(
         s.to_lang = task.to_lang().to_string();
         s.conversion_mode = task.conversion_mode_str().to_string();
         s.engine_label = engine_label;
-        s.used_fallback = res.used_fallback;
+        s.input_level = 0.0;
         s.error = None;
-        s.notice = None;
+        s.notice = if res.contains_url_or_email {
+            Some("Note: URLs or email addresses may be altered in offline translation.".to_string())
+        } else {
+            None
+        };
     });
 
     Ok(res)
+}
+
+#[tauri::command]
+fn start_voice_recording(
+    app: AppHandle,
+    engine_cache: State<'_, OfflineEngineCache>,
+    voice_state: State<'_, VoiceRecorderState>,
+) -> Result<(), String> {
+    let cfg = settings::load_settings(&app).unwrap_or_default();
+    let base_dir = models::models_dir(&app)?;
+    let (model_id, installed) = if cfg.task.is_english_dictation() {
+        resolve_fast_english_voice_model(&base_dir, &cfg)
+    } else {
+        resolve_voice_model(&base_dir, &cfg)
+    };
+    if !installed {
+        return Err(format!(
+            "Missing offline voice model: {}. Download it in Offline Models to use dictation.",
+            OfflineIndicProvider::model_display_name(model_id)
+        ));
+    }
+
+    let mut guard = voice_state
+        .0
+        .lock()
+        .map_err(|_| "Voice recorder lock poisoned.".to_string())?;
+    if guard.is_some() {
+        return Err("Microphone recording is already active.".to_string());
+    }
+
+    let recorder = voice::capture::AudioRecorder::start_with_options(
+        cfg.selected_microphone.as_deref(),
+        cfg.mic_sensitivity,
+    )?;
+    *guard = Some(recorder);
+
+    let secondary = secondary_models_for_voice_task(&base_dir, &cfg);
+    engine_cache.prewarm_for_voice(base_dir, model_id.to_string(), secondary, Some(app));
+
+    Ok(())
+}
+
+#[tauri::command]
+fn start_mic_test(
+    app: AppHandle,
+    voice_state: State<'_, VoiceRecorderState>,
+    device_name: Option<String>,
+    sensitivity: Option<f32>,
+) -> Result<(), String> {
+    let cfg = settings::load_settings(&app).unwrap_or_default();
+    let sens = sensitivity.unwrap_or(cfg.mic_sensitivity);
+
+    let mut guard = voice_state
+        .0
+        .lock()
+        .map_err(|_| "Voice recorder lock poisoned.".to_string())?;
+    *guard = None;
+
+    let recorder = voice::capture::AudioRecorder::start_with_options(device_name.as_deref(), sens)?;
+    *guard = Some(recorder);
+    Ok(())
+}
+
+#[tauri::command]
+fn set_voice_sensitivity(
+    voice_state: State<'_, VoiceRecorderState>,
+    sensitivity: f32,
+) -> Result<(), String> {
+    let guard = voice_state
+        .0
+        .lock()
+        .map_err(|_| "Voice recorder lock poisoned.".to_string())?;
+    if let Some(rec) = guard.as_ref() {
+        rec.set_sensitivity(sensitivity);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn get_voice_level(voice_state: State<'_, VoiceRecorderState>) -> Result<f32, String> {
+    let guard = voice_state
+        .0
+        .lock()
+        .map_err(|_| "Voice recorder lock poisoned.".to_string())?;
+    if let Some(rec) = guard.as_ref() {
+        if let Some(err) = rec.stream_error() {
+            return Err(err);
+        }
+        Ok(rec.current_level())
+    } else {
+        Ok(0.0)
+    }
+}
+
+#[tauri::command]
+fn cancel_voice_recording(voice_state: State<'_, VoiceRecorderState>) -> Result<(), String> {
+    let mut guard = voice_state
+        .0
+        .lock()
+        .map_err(|_| "Voice recorder lock poisoned.".to_string())?;
+    *guard = None;
+    Ok(())
+}
+
+#[tauri::command]
+async fn stop_voice_recording_and_transcribe(
+    app: AppHandle,
+    engine_cache: State<'_, OfflineEngineCache>,
+    voice_state: State<'_, VoiceRecorderState>,
+    lang_hint: Option<String>,
+    translate_with_task: Option<bool>,
+) -> Result<VoiceDictationResult, String> {
+    let recorder = {
+        let mut guard = voice_state
+            .0
+            .lock()
+            .map_err(|_| "Voice recorder lock poisoned.".to_string())?;
+        guard
+            .take()
+            .ok_or_else(|| "No active voice recording.".to_string())?
+    };
+
+    let captured = tauri::async_runtime::spawn_blocking(move || recorder.finish_in_memory())
+        .await
+        .map_err(|e| format!("Voice capture finish failed: {e}"))??;
+
+    let mut cfg = settings::load_settings(&app).unwrap_or_default();
+    if let Some(hint) = lang_hint {
+        if matches!(hint.as_str(), "auto" | "hi" | "en") {
+            cfg.voice_language = hint;
+        }
+    }
+    if translate_with_task == Some(false) {
+        cfg.task = ConversionTask::HinglishToHindi;
+    }
+
+    let base_dir = models::models_dir(&app)?;
+    let outcome = voice::process_voice_dictation(
+        &base_dir,
+        &engine_cache,
+        &cfg,
+        captured.wav_bytes,
+        Some(app),
+    )
+    .await
+    .map_err(|e| e.message)?;
+
+    Ok(VoiceDictationResult {
+        transcript: outcome.transcript,
+        converted_text: outcome.converted_text,
+        engine_label: outcome.engine_label,
+        detected_language: outcome.detected_language,
+    })
 }
 
 #[tauri::command]
@@ -230,8 +497,18 @@ fn get_floating_state(floating_state: State<'_, FloatingStateStore>) -> Floating
 }
 
 #[tauri::command]
-fn set_floating_expanded(app: AppHandle, expanded: bool) {
-    set_floating_expanded_internal(&app, expanded);
+fn set_floating_menu_open(app: AppHandle, open: bool) -> &'static str {
+    set_floating_menu_open_internal(&app, open)
+}
+
+#[tauri::command]
+fn hide_floating_window(app: AppHandle) {
+    hide_floating_window_internal(&app);
+}
+
+#[tauri::command]
+fn toggle_floating_recording(app: AppHandle) {
+    toggle_floating_recording_internal(app);
 }
 
 #[tauri::command]
@@ -260,58 +537,6 @@ fn move_floating_window(
     let nx = start_x + (dx_logical * scale).round() as i32;
     let ny = start_y + (dy_logical * scale).round() as i32;
     win32::move_floating_no_activate(&win, nx, ny)
-}
-
-#[tauri::command]
-async fn insert_floating_text(
-    app: AppHandle,
-    floating_state: State<'_, FloatingStateStore>,
-) -> Result<String, String> {
-    let snap = floating_state.snapshot();
-    let text = snap.converted_text;
-    if text.trim().is_empty() {
-        let msg = "No converted text to insert yet.".to_string();
-        floating_state.update_and_emit(&app, |s| {
-            s.error = Some(msg.clone());
-            s.notice = None;
-        });
-        return Err(msg);
-    }
-
-    let app_for_task = app.clone();
-    let res = tauri::async_runtime::spawn_blocking(move || {
-        let tracker = app_for_task.state::<ForegroundTracker>();
-        let hwnd = tracker.get_valid_target().ok_or_else(|| {
-            "No target window found. Click inside an app like Notepad first, then click Insert."
-                .to_string()
-        })?;
-        win32::insert_text_to_target(hwnd, &text, false)
-    })
-    .await
-    .map_err(|e| format!("Insert task failed: {e}"))?;
-
-    match res {
-        Ok(outcome) => {
-            let msg = if outcome.method == "clipboard-ctrl-v" {
-                format!("Inserted into {} (Ctrl+V fallback)", outcome.target_title)
-            } else {
-                format!("Inserted into {}", outcome.target_title)
-            };
-            floating_state.update_and_emit(&app, |s| {
-                s.target_title = outcome.target_title;
-                s.notice = Some(msg.clone());
-                s.error = None;
-            });
-            Ok(msg)
-        }
-        Err(err) => {
-            floating_state.update_and_emit(&app, |s| {
-                s.error = Some(err.clone());
-                s.notice = None;
-            });
-            Err(err)
-        }
-    }
 }
 
 #[tauri::command]
@@ -352,6 +577,7 @@ pub fn run() {
         .manage(DownloadManager::default())
         .manage(OfflineEngineCache::default())
         .manage(ForegroundTracker::default())
+        .manage(VoiceRecorderState::default())
         .plugin(tauri_plugin_store::Builder::default().build())
         .setup(|app| {
             migration::run_startup_migration(app.handle());
@@ -362,7 +588,11 @@ pub fn run() {
                 }
             }
 
-            let initial_floating = FloatingBarState::from_settings(&cfg);
+            let mut initial_floating = FloatingBarState::from_settings(&cfg);
+            if let Ok(base_dir) = models::models_dir(app.handle()) {
+                initial_floating.engine_label =
+                    planned_engine_label_with_dir(&cfg, Some(&base_dir));
+            }
             app.manage(FloatingStateStore::new(initial_floating));
 
             let tracker = app.state::<ForegroundTracker>();
@@ -371,6 +601,7 @@ pub fn run() {
             let hotkey_ctrl = HotkeyController::start(
                 app.handle().clone(),
                 cfg.floating_hotkey.clone(),
+                cfg.voice_hotkey.clone(),
                 cfg.hotkey_mode,
             );
             app.manage(hotkey_ctrl);
@@ -382,7 +613,8 @@ pub fn run() {
                     FLOATING_COLLAPSED_WIDTH,
                     FLOATING_COLLAPSED_HEIGHT,
                 );
-                let _ = win32::show_floating_no_activate(&floating);
+                // Keep Floating Bar hidden until summoned via shortcut inside a text area.
+                let _ = win32::hide_floating_window(&floating);
 
                 let app_handle = app.handle().clone();
                 let floating_clone = floating.clone();
@@ -419,22 +651,27 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             health_check,
+            get_system_specs,
+            list_microphones,
             get_settings,
             save_settings,
-            save_api_key,
-            has_api_key,
-            delete_api_key,
-            test_api_key,
             list_offline_models,
             download_offline_model,
             cancel_offline_download,
             delete_offline_model,
             convert_text,
+            start_voice_recording,
+            start_mic_test,
+            set_voice_sensitivity,
+            get_voice_level,
+            cancel_voice_recording,
+            stop_voice_recording_and_transcribe,
             get_floating_state,
-            set_floating_expanded,
+            set_floating_menu_open,
+            hide_floating_window,
+            toggle_floating_recording,
             get_floating_position,
             move_floating_window,
-            insert_floating_text,
             open_main_window,
             get_foreground_debug,
         ])

@@ -1,21 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import CustomSelect, { SelectOption } from "./CustomSelect";
 import {
   AppSettings,
+  ConversionTask,
   FloatingBarState,
   getTaskMeta,
+  isEnglishDictationTask,
+  OfflineModelStatusEvent,
+  TASKS,
 } from "../types";
 import {
   CheckIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  CopyIcon,
+  CloseIcon,
   GripIcon,
-  InsertIcon,
+  MicIcon,
   OpenWindowIcon,
   SettingsIcon,
+  StopIcon,
 } from "./WinIcons";
 
 const INITIAL_STATE: FloatingBarState = {
@@ -28,36 +32,51 @@ const INITIAL_STATE: FloatingBarState = {
   fromLang: "en-IN",
   toLang: "hi-IN",
   conversionMode: "transliterate",
-  engineLabel: "Sarvam AI (Online)",
-  usedFallback: false,
+  engineLabel: "Offline · Indic-Transliterate",
   targetTitle: "",
   notice: null,
   error: null,
-  hotkeyLabel: "Ctrl+Alt+Space",
+  hotkeyLabel: "Ctrl+Alt+H",
+  voiceHotkeyLabel: "Ctrl+Alt+Space",
   hotkeyMode: "hold",
+  inputLevel: 0,
 };
 
-function statusLabel(status: FloatingBarState["status"]): string {
+function statusLabel(
+  status: FloatingBarState["status"],
+  loadingModel: boolean,
+  notice?: string | null,
+): string {
   switch (status) {
     case "listening":
-      return "Listening";
+      return "Listening...";
     case "working":
-      return "Working";
+      if (loadingModel) return "Loading model...";
+      if (notice?.toLowerCase().includes("finishing"))
+        return "Finishing dictation...";
+      if (notice?.toLowerCase().includes("insert"))
+        return "Converting & inserting...";
+      if (notice?.toLowerCase().includes("transcrib")) return "Transcribing...";
+      return "Converting...";
     default:
-      return "Idle";
+      return "Ready";
   }
 }
 
 export default function FloatingBar() {
   const [state, setState] = useState<FloatingBarState>(INITIAL_STATE);
+  const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [loadingModel, setLoadingModel] = useState<boolean>(false);
   const [themePref, setThemePref] = useState<AppSettings["theme"]>("dark");
   const [cornerStyle, setCornerStyle] =
     useState<AppSettings["cornerStyle"]>("rounded");
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
-  const [inserting, setInserting] = useState<boolean>(false);
-  const [copied, setCopied] = useState<boolean>(false);
+  const [menuPlacement, setMenuPlacement] = useState<"up" | "down">("up");
+  const [closeSignal, setCloseSignal] = useState<number>(0);
+  const [wavePhase, setWavePhase] = useState<number>(0);
+  const [copiedErr, setCopiedErr] = useState<boolean>(false);
 
   const dragRef = useRef<{
     pointerId: number;
@@ -90,12 +109,28 @@ export default function FloatingBar() {
   }, [resolvedTheme, cornerStyle]);
 
   useEffect(() => {
+    setCopiedErr(false);
+  }, [state.error]);
+
+  useEffect(() => {
+    if (state.status !== "listening") {
+      setWavePhase(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setWavePhase((p) => (p + 0.55) % (Math.PI * 20));
+    }, 65);
+    return () => window.clearInterval(timer);
+  }, [state.status]);
+
+  useEffect(() => {
     Promise.all([
       invoke<FloatingBarState>("get_floating_state"),
       invoke<AppSettings>("get_settings"),
     ])
       .then(([floating, cfg]) => {
         setState(floating);
+        setSettings(cfg);
         setThemePref(cfg.theme);
         setCornerStyle(cfg.cornerStyle);
       })
@@ -104,9 +139,16 @@ export default function FloatingBar() {
     let active = true;
     let unlistenState: (() => void) | undefined;
     let unlistenSettings: (() => void) | undefined;
+    let unlistenModelStatus: (() => void) | undefined;
+    let unlistenMenuClose: (() => void) | undefined;
 
     listen<FloatingBarState>("floating-state", (ev) => {
-      if (active) setState(ev.payload);
+      if (active) {
+        setState(ev.payload);
+        if (ev.payload.status !== "working") {
+          setLoadingModel(false);
+        }
+      }
     })
       .then((fn) => {
         if (active) unlistenState = fn;
@@ -116,6 +158,7 @@ export default function FloatingBar() {
 
     listen<AppSettings>("settings-updated", (ev) => {
       if (!active) return;
+      setSettings(ev.payload);
       setThemePref(ev.payload.theme);
       setCornerStyle(ev.payload.cornerStyle);
     })
@@ -125,17 +168,81 @@ export default function FloatingBar() {
       })
       .catch(() => {});
 
+    listen<OfflineModelStatusEvent>("offline-model-status", (ev) => {
+      if (!active) return;
+      setLoadingModel(ev.payload.state === "loading");
+    })
+      .then((fn) => {
+        if (active) unlistenModelStatus = fn;
+        else fn();
+      })
+      .catch(() => {});
+
+    listen("floating-menu-close", () => {
+      if (active) {
+        setCloseSignal((s) => s + 1);
+      }
+    })
+      .then((fn) => {
+        if (active) unlistenMenuClose = fn;
+        else fn();
+      })
+      .catch(() => {});
+
     return () => {
       active = false;
       unlistenState?.();
       unlistenSettings?.();
+      unlistenModelStatus?.();
+      unlistenMenuClose?.();
     };
+  }, []);
+
+  const floatingTaskOptions = useMemo<SelectOption<ConversionTask>[]>(() => {
+    const autoPunct = settings?.autoPunctuation ?? true;
+    const base = TASKS.filter((t) => !t.dictateOnly).map((t) => ({
+      value: t.id,
+      label: t.shortLabel,
+      hint: t.actionLabel,
+    }));
+    return [
+      ...base,
+      {
+        value: "english-dictate",
+        label: "English (Live)",
+        hint: autoPunct ? "Punct" : "No Punct",
+      },
+      {
+        value: "english-dictate-raw",
+        label: "English (No Punct)",
+        hint: "Plain",
+      },
+    ];
+  }, [settings?.autoPunctuation]);
+
+  const handleMenuOpenChange = useCallback(async (open: boolean) => {
+    try {
+      const placement = await invoke<"up" | "down">("set_floating_menu_open", {
+        open,
+      });
+      if (open) {
+        setMenuPlacement(placement);
+      }
+    } catch {
+      // Ignore resize error
+    }
+  }, []);
+
+  const closeMenuIfOpen = useCallback(() => {
+    setCloseSignal((s) => s + 1);
+    void invoke("set_floating_menu_open", { open: false }).catch(() => {});
   }, []);
 
   const handleGripPointerDown = async (
     e: React.PointerEvent<HTMLDivElement>,
   ) => {
     e.preventDefault();
+    closeMenuIfOpen();
     const target = e.currentTarget;
     const pointerId = e.pointerId;
     const startScreenX = e.screenX;
@@ -177,38 +284,91 @@ export default function FloatingBar() {
     }
   };
 
-  const handleToggleExpand = () => {
-    void invoke("set_floating_expanded", { expanded: !state.expanded });
+  const handleHide = () => {
+    setCloseSignal((s) => s + 1);
+    void invoke("hide_floating_window");
+  };
+
+  const handleToggleRecording = () => {
+    closeMenuIfOpen();
+    void invoke("toggle_floating_recording");
+  };
+
+  const handleSwitchTask = async (nextTask: ConversionTask) => {
+    const meta = getTaskMeta(nextTask);
+    try {
+      const base = settings ?? (await invoke<AppSettings>("get_settings"));
+      const nextSettings: AppSettings = {
+        ...base,
+        task: nextTask,
+        conversionMode: meta.usesTranslate ? "translate" : "transliterate",
+        fromLang:
+          nextTask === "hindi-to-hinglish" || nextTask === "hindi-to-english"
+            ? "hi-IN"
+            : "en-IN",
+        toLang:
+          nextTask === "hinglish-to-hindi" || nextTask === "english-to-hindi"
+            ? "hi-IN"
+            : "en-IN",
+      };
+      const saved = await invoke<AppSettings>("save_settings", {
+        newSettings: nextSettings,
+      });
+      setSettings(saved);
+    } catch {
+      // Error surfaced via settings/floating state
+    }
   };
 
   const handleOpenMain = (tab: string | null) => {
+    closeMenuIfOpen();
     void invoke("open_main_window", { tab });
   };
 
-  const handleCopy = useCallback(async () => {
-    if (!state.convertedText) return;
+  const handleCopyError = useCallback(async () => {
+    if (!state.error) return;
     try {
-      await navigator.clipboard.writeText(state.convertedText);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      await navigator.clipboard.writeText(state.error);
+      setCopiedErr(true);
+      setTimeout(() => setCopiedErr(false), 1500);
     } catch {
-      // Clipboard error ignored in compact bar
+      // Clipboard error ignored
     }
-  }, [state.convertedText]);
+  }, [state.error]);
 
-  const handleInsert = async () => {
-    if (!state.convertedText || inserting) return;
-    setInserting(true);
-    try {
-      await invoke<string>("insert_floating_text");
-    } catch {
-      // Error surfaced via floating-state event
-    } finally {
-      setInserting(false);
+  const handleShellKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      handleHide();
     }
   };
 
-  const taskLabel = state.taskLabel || getTaskMeta(state.task).shortLabel;
+  const voiceHotkey = state.voiceHotkeyLabel || "Ctrl+Alt+Space";
+  const currentStatusText = statusLabel(
+    state.status,
+    loadingModel,
+    state.notice,
+  );
+  const isListening = state.status === "listening";
+  const isWorking = state.status === "working";
+  const isContinuousEnglish =
+    isEnglishDictationTask(state.task) &&
+    (settings?.continuousDictation ?? true);
+  const normLevel = Math.min(
+    1,
+    Math.pow(Math.max(0, state.inputLevel) * 5.5, 0.72),
+  );
+
+  const getWaveBarHeight = (index: number): number | undefined => {
+    if (!isListening) return undefined;
+    if (normLevel <= 0.04) {
+      const breath = 0.5 + 0.5 * Math.sin(wavePhase * 0.45 + index * 1.2);
+      return Math.round(5 + breath * 3);
+    }
+    const wave = 0.35 + 0.65 * Math.abs(Math.sin(wavePhase + index * 1.05));
+    const h = 5 + normLevel * 15 * wave;
+    return Math.min(20, Math.max(5, Math.round(h)));
+  };
 
   const preventSteal = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -216,12 +376,13 @@ export default function FloatingBar() {
 
   return (
     <div
-      className={`floating-shell ${state.expanded ? "is-expanded" : "is-collapsed"}`}
+      className={`floating-shell is-menu-${menuPlacement}`}
+      onKeyDown={handleShellKeyDown}
     >
-      <div className="floating-bar-row">
+      <div className="floating-bar-card">
         <div
           className="floating-grip"
-          title="Drag floating bar"
+          title="Drag mini bar"
           onPointerDown={(e) => void handleGripPointerDown(e)}
           onPointerMove={handleGripPointerMove}
           onPointerUp={handleGripPointerEnd}
@@ -230,24 +391,96 @@ export default function FloatingBar() {
           <GripIcon className="win-icon" />
         </div>
 
-        <div className="app-badge floating-logo" aria-hidden="true">
-          अ
-        </div>
-
         <div
-          className={`floating-status-pill status-${state.status}`}
-          title={`Status: ${statusLabel(state.status)}`}
+          className={`floating-voice-wave status-${state.status}`}
+          role="status"
+          aria-label={currentStatusText}
+          title={
+            state.notice
+              ? `${currentStatusText} (${state.notice})`
+              : currentStatusText
+          }
         >
-          <span className="status-dot" aria-hidden="true" />
-          <span>{statusLabel(state.status)}</span>
+          {[0, 1, 2].map((idx) => {
+            const h = getWaveBarHeight(idx);
+            return (
+              <span
+                key={idx}
+                className="floating-wave-bar"
+                style={h !== undefined ? { height: `${h}px` } : undefined}
+              />
+            );
+          })}
         </div>
 
-        <kbd
-          className="floating-hotkey-pill"
-          title={`Hotkey (${state.hotkeyMode === "hold" ? "Hold to talk" : "Toggle"})`}
+        <CustomSelect<ConversionTask>
+          id="floating-task-select"
+          ariaLabel="Output mode"
+          value={state.task}
+          options={floatingTaskOptions}
+          onChange={(nextTask) => void handleSwitchTask(nextTask)}
+          preventFocusSteal
+          disabled={isWorking || isListening}
+          menuPlacement={menuPlacement}
+          closeSignal={closeSignal}
+          onOpenChange={(open) => void handleMenuOpenChange(open)}
+          className="floating-bar-select"
+        />
+
+        <button
+          type="button"
+          className={`win-btn floating-mic-btn ${isListening ? "is-listening" : ""}`}
+          onMouseDown={preventSteal}
+          onClick={handleToggleRecording}
+          disabled={isWorking}
+          title={
+            isListening
+              ? isContinuousEnglish
+                ? `Stop live dictation (${voiceHotkey})`
+                : `Stop & insert (${voiceHotkey})`
+              : isContinuousEnglish
+                ? `Live English dictation — types as you speak (${voiceHotkey})`
+                : `Dictate & auto-insert (${voiceHotkey})`
+          }
+          aria-label={isListening ? "Stop dictation" : "Start dictation"}
         >
-          {state.hotkeyLabel}
-        </kbd>
+          {isListening ? (
+            <StopIcon className="win-icon-sm" />
+          ) : (
+            <MicIcon className="win-icon-sm" />
+          )}
+          <span>{isListening ? "Stop" : "Dictate"}</span>
+        </button>
+
+        {state.error && (
+          <button
+            type="button"
+            className="win-btn floating-icon-btn floating-err-btn"
+            onMouseDown={preventSteal}
+            onClick={() => void handleCopyError()}
+            title={`${state.error}\n\nClick to copy error`}
+            aria-label="Copy error details"
+          >
+            {copiedErr ? (
+              <CheckIcon className="win-icon-sm" />
+            ) : (
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="8" cy="8" r="6.2" />
+                <path d="M8 4.8v3.7M8 11.2h.01" />
+              </svg>
+            )}
+          </button>
+        )}
 
         <div className="floating-actions">
           <button
@@ -274,98 +507,16 @@ export default function FloatingBar() {
 
           <button
             type="button"
-            className="win-btn floating-icon-btn"
+            className="win-btn floating-icon-btn floating-close-btn"
             onMouseDown={preventSteal}
-            onClick={handleToggleExpand}
-            title={state.expanded ? "Collapse review card" : "Expand review card"}
-            aria-label={state.expanded ? "Collapse review card" : "Expand review card"}
+            onClick={handleHide}
+            title="Close mini bar"
+            aria-label="Close mini bar"
           >
-            {state.expanded ? (
-              <ChevronDownIcon className="win-icon" />
-            ) : (
-              <ChevronUpIcon className="win-icon" />
-            )}
+            <CloseIcon className="win-icon" />
           </button>
         </div>
       </div>
-
-      {state.expanded && (
-        <div className="floating-review-card">
-          <div className="floating-review-meta">
-            <span>
-              {taskLabel} · {state.engineLabel}
-            </span>
-            {state.targetTitle && (
-              <span className="floating-target-tag" title={state.targetTitle}>
-                {state.targetTitle}
-              </span>
-            )}
-          </div>
-
-          <div className="floating-text-block">
-            <span className="floating-block-label">ORIGINAL</span>
-            <div className="floating-block-body">
-              {state.originalText ? (
-                state.originalText
-              ) : (
-                <span className="floating-placeholder">
-                  Highlight text in an app and use {state.hotkeyLabel}, or convert in the main window.
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="floating-text-block">
-            <span className="floating-block-label">CONVERTED</span>
-            <div className="floating-block-body floating-converted">
-              {state.convertedText ? (
-                state.convertedText
-              ) : (
-                <span className="floating-placeholder">
-                  Converted text will appear here...
-                </span>
-              )}
-            </div>
-          </div>
-
-          {(state.error || state.notice) && (
-            <div
-              className={`floating-feedback ${state.error ? "is-err" : "is-ok"}`}
-              role={state.error ? "alert" : undefined}
-            >
-              {state.error ?? state.notice}
-            </div>
-          )}
-
-          <div className="floating-review-footer">
-            <button
-              type="button"
-              className="ghost-btn floating-action-btn"
-              onMouseDown={preventSteal}
-              onClick={() => void handleCopy()}
-              disabled={!state.convertedText}
-            >
-              {copied ? (
-                <CheckIcon className="win-icon-sm" />
-              ) : (
-                <CopyIcon className="win-icon-sm" />
-              )}
-              <span>{copied ? "Copied" : "Copy"}</span>
-            </button>
-
-            <button
-              type="button"
-              className="primary-btn floating-action-btn"
-              onMouseDown={preventSteal}
-              onClick={() => void handleInsert()}
-              disabled={!state.convertedText || inserting}
-            >
-              <InsertIcon className="win-icon-sm" />
-              <span>{inserting ? "Inserting..." : "Insert"}</span>
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

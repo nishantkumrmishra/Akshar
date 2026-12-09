@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 use tauri_plugin_store::StoreExt;
 
+use crate::voice::capture::{normalize_sensitivity, DEFAULT_MIC_SENSITIVITY};
+
 const STORE_FILE: &str = "settings.json";
 const SETTINGS_KEY: &str = "app_settings";
 
@@ -13,6 +15,8 @@ pub enum ConversionTask {
     EnglishToHindi,
     HindiToEnglish,
     HinglishToEnglish,
+    EnglishDictate,
+    EnglishDictateRaw,
 }
 
 impl Default for ConversionTask {
@@ -24,7 +28,11 @@ impl Default for ConversionTask {
 impl ConversionTask {
     pub fn from_lang(self) -> &'static str {
         match self {
-            Self::HinglishToHindi | Self::EnglishToHindi | Self::HinglishToEnglish => "en-IN",
+            Self::HinglishToHindi
+            | Self::EnglishToHindi
+            | Self::HinglishToEnglish
+            | Self::EnglishDictate
+            | Self::EnglishDictateRaw => "en-IN",
             Self::HindiToHinglish | Self::HindiToEnglish => "hi-IN",
         }
     }
@@ -32,19 +40,28 @@ impl ConversionTask {
     pub fn to_lang(self) -> &'static str {
         match self {
             Self::HinglishToHindi | Self::EnglishToHindi => "hi-IN",
-            Self::HindiToHinglish | Self::HindiToEnglish | Self::HinglishToEnglish => "en-IN",
+            Self::HindiToHinglish
+            | Self::HindiToEnglish
+            | Self::HinglishToEnglish
+            | Self::EnglishDictate
+            | Self::EnglishDictateRaw => "en-IN",
         }
     }
 
     pub fn conversion_mode_str(self) -> &'static str {
         match self {
-            Self::HinglishToHindi | Self::HindiToHinglish => "transliterate",
+            Self::HinglishToHindi
+            | Self::HindiToHinglish
+            | Self::EnglishDictate
+            | Self::EnglishDictateRaw => "transliterate",
             Self::EnglishToHindi | Self::HindiToEnglish | Self::HinglishToEnglish => "translate",
         }
     }
 
+    #[allow(dead_code)]
     pub fn supports_offline(self) -> bool {
-        matches!(self, Self::HinglishToHindi | Self::HindiToHinglish)
+        let _ = self;
+        true
     }
 
     pub fn uses_translate(self) -> bool {
@@ -54,6 +71,17 @@ impl ConversionTask {
         )
     }
 
+    pub fn is_english_dictation(self) -> bool {
+        matches!(self, Self::EnglishDictate | Self::EnglishDictateRaw)
+    }
+
+    pub fn effective_auto_punctuation(self, global_auto_punctuation: bool) -> bool {
+        match self {
+            Self::EnglishDictateRaw => false,
+            _ => global_auto_punctuation,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::HinglishToHindi => "Hinglish → Hindi",
@@ -61,28 +89,8 @@ impl ConversionTask {
             Self::EnglishToHindi => "English → Hindi",
             Self::HindiToEnglish => "Hindi → English",
             Self::HinglishToEnglish => "Hinglish → English",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum TranslationTone {
-    Formal,
-    Casual,
-}
-
-impl Default for TranslationTone {
-    fn default() -> Self {
-        Self::Formal
-    }
-}
-
-impl TranslationTone {
-    pub fn sarvam_mode(self) -> &'static str {
-        match self {
-            Self::Formal => "formal",
-            Self::Casual => "modern-colloquial",
+            Self::EnglishDictate => "English (Dictate)",
+            Self::EnglishDictateRaw => "English (No Punct)",
         }
     }
 }
@@ -92,19 +100,6 @@ impl TranslationTone {
 pub struct CorrectionRule {
     pub from: String,
     pub to: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum EngineMode {
-    Online,
-    Offline,
-}
-
-impl Default for EngineMode {
-    fn default() -> Self {
-        Self::Online
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -159,29 +154,53 @@ fn default_to_lang() -> String {
     "hi-IN".to_string()
 }
 
-fn default_online_provider() -> String {
-    "sarvam".to_string()
+pub fn default_floating_hotkey() -> String {
+    "Ctrl+Alt+H".to_string()
 }
 
-fn default_floating_hotkey() -> String {
+pub fn default_voice_hotkey() -> String {
     "Ctrl+Alt+Space".to_string()
+}
+
+fn default_voice_language() -> String {
+    "auto".to_string()
+}
+
+fn default_mic_sensitivity() -> f32 {
+    DEFAULT_MIC_SENSITIVITY
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     #[serde(default)]
-    pub engine_mode: EngineMode,
-    #[serde(default = "default_online_provider")]
-    pub online_provider: String,
-    #[serde(default)]
-    pub fallback_to_offline: bool,
-    #[serde(default)]
     pub selected_offline_model: Option<String>,
     #[serde(default)]
-    pub task: ConversionTask,
+    pub selected_text_model: Option<String>,
     #[serde(default)]
-    pub translation_tone: TranslationTone,
+    pub selected_voice_model: Option<String>,
+    #[serde(default)]
+    pub selected_en_hi_model: Option<String>,
+    #[serde(default)]
+    pub selected_hi_en_model: Option<String>,
+    #[serde(default = "default_voice_language")]
+    pub voice_language: String,
+    #[serde(default)]
+    pub selected_microphone: Option<String>,
+    #[serde(default = "default_mic_sensitivity")]
+    pub mic_sensitivity: f32,
+    #[serde(default = "default_true")]
+    pub auto_punctuation: bool,
+    #[serde(default = "default_true")]
+    pub continuous_dictation: bool,
+    #[serde(default)]
+    pub setup_completed: bool,
+    #[serde(default)]
+    pub task: ConversionTask,
     #[serde(default)]
     pub corrections: Vec<CorrectionRule>,
     #[serde(default = "default_conversion_mode")]
@@ -200,6 +219,8 @@ pub struct AppSettings {
     pub auto_convert: bool,
     #[serde(default = "default_floating_hotkey")]
     pub floating_hotkey: String,
+    #[serde(default = "default_voice_hotkey")]
+    pub voice_hotkey: String,
     #[serde(default)]
     pub hotkey_mode: HotkeyMode,
 }
@@ -207,12 +228,18 @@ pub struct AppSettings {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            engine_mode: EngineMode::Online,
-            online_provider: default_online_provider(),
-            fallback_to_offline: false,
             selected_offline_model: None,
+            selected_text_model: None,
+            selected_voice_model: None,
+            selected_en_hi_model: None,
+            selected_hi_en_model: None,
+            voice_language: default_voice_language(),
+            selected_microphone: None,
+            mic_sensitivity: default_mic_sensitivity(),
+            auto_punctuation: true,
+            continuous_dictation: true,
+            setup_completed: false,
             task: ConversionTask::HinglishToHindi,
-            translation_tone: TranslationTone::Formal,
             corrections: Vec::new(),
             conversion_mode: default_conversion_mode(),
             from_lang: default_from_lang(),
@@ -222,6 +249,7 @@ impl Default for AppSettings {
             always_on_top: false,
             auto_convert: false,
             floating_hotkey: default_floating_hotkey(),
+            voice_hotkey: default_voice_hotkey(),
             hotkey_mode: HotkeyMode::Hold,
         }
     }
@@ -252,6 +280,41 @@ pub fn load_settings(app: &AppHandle) -> Result<AppSettings, String> {
             parsed.from_lang = parsed.task.from_lang().to_string();
             parsed.to_lang = parsed.task.to_lang().to_string();
             parsed.conversion_mode = parsed.task.conversion_mode_str().to_string();
+            if !matches!(parsed.voice_language.as_str(), "auto" | "hi" | "en") {
+                parsed.voice_language = default_voice_language();
+            }
+            parsed.selected_microphone = parsed.selected_microphone.and_then(|s| {
+                let trimmed = s.trim().to_string();
+                if trimmed.is_empty() {
+                    None
+                } else {
+                    Some(trimmed)
+                }
+            });
+            parsed.mic_sensitivity = normalize_sensitivity(parsed.mic_sensitivity);
+            if parsed.floating_hotkey.trim().is_empty() {
+                parsed.floating_hotkey = default_floating_hotkey();
+            }
+            if parsed.voice_hotkey.trim().is_empty() {
+                parsed.voice_hotkey = default_voice_hotkey();
+            }
+            if parsed
+                .floating_hotkey
+                .eq_ignore_ascii_case(&parsed.voice_hotkey)
+            {
+                parsed.voice_hotkey = if parsed
+                    .floating_hotkey
+                    .eq_ignore_ascii_case(&default_voice_hotkey())
+                {
+                    default_floating_hotkey()
+                } else {
+                    default_voice_hotkey()
+                };
+                if let Ok(updated) = serde_json::to_value(&parsed) {
+                    store.set(SETTINGS_KEY, updated);
+                    let _ = store.save();
+                }
+            }
             Ok(parsed)
         }
         None => Ok(AppSettings::default()),
@@ -263,6 +326,24 @@ pub fn save_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), Stri
     normalized.from_lang = normalized.task.from_lang().to_string();
     normalized.to_lang = normalized.task.to_lang().to_string();
     normalized.conversion_mode = normalized.task.conversion_mode_str().to_string();
+    if !matches!(normalized.voice_language.as_str(), "auto" | "hi" | "en") {
+        normalized.voice_language = default_voice_language();
+    }
+    if normalized.floating_hotkey.trim().is_empty() {
+        normalized.floating_hotkey = default_floating_hotkey();
+    }
+    if normalized.voice_hotkey.trim().is_empty() {
+        normalized.voice_hotkey = default_voice_hotkey();
+    }
+    normalized.selected_microphone = normalized.selected_microphone.and_then(|s| {
+        let trimmed = s.trim().to_string();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        }
+    });
+    normalized.mic_sensitivity = normalize_sensitivity(normalized.mic_sensitivity);
     normalized.corrections = normalized
         .corrections
         .into_iter()
@@ -287,4 +368,43 @@ pub fn save_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), Stri
     store
         .save()
         .map_err(|e| format!("Failed to persist settings: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_settings_with_removed_fields_deserialize_cleanly() {
+        let legacy_json = r#"{
+            "engineMode": "remote",
+            "remoteProvider": "legacy",
+            "fallbackToOffline": true,
+            "translationTone": "casual",
+            "voiceMode": "transcribe",
+            "selectedOfflineModel": "indic-transliterate-onnx",
+            "task": "hindi-to-english",
+            "theme": "light",
+            "cornerStyle": "sharp",
+            "alwaysOnTop": true,
+            "autoConvert": true,
+            "floatingHotkey": "Ctrl+Alt+H",
+            "hotkeyMode": "toggle"
+        }"#;
+        let parsed: AppSettings =
+            serde_json::from_str(legacy_json).expect("legacy settings fields should be ignored");
+        assert_eq!(parsed.task, ConversionTask::HindiToEnglish);
+        assert_eq!(parsed.theme, ThemePreference::Light);
+        assert_eq!(parsed.corner_style, CornerStyle::Sharp);
+        assert!(parsed.always_on_top);
+        assert!(parsed.auto_convert);
+        assert!(parsed.auto_punctuation);
+        assert!(parsed.continuous_dictation);
+        assert_eq!(parsed.hotkey_mode, HotkeyMode::Toggle);
+        assert_eq!(parsed.voice_language, "auto");
+        assert_eq!(parsed.voice_hotkey, "Ctrl+Alt+Space");
+        assert_eq!(parsed.selected_microphone, None);
+        assert_eq!(parsed.mic_sensitivity, 1.0);
+        assert!(!parsed.setup_completed);
+    }
 }

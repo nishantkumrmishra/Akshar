@@ -1,290 +1,114 @@
 import type React from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import CustomSelect from "./CustomSelect";
+import MicrophoneControls from "./MicrophoneControls";
+import { CheckIcon, CopyIcon } from "./WinIcons";
 import {
   AppSettings,
-  DownloadProgressEvent,
+  CornerStyle,
+  HotkeyMode,
   ModelStatus,
-  ONLINE_PROVIDERS,
-  SettingsTab,
+  ThemePreference,
 } from "../types";
+
+type SettingsSectionTab =
+  | "general"
+  | "voice"
+  | "engine"
+  | "shortcuts"
+  | "corrections";
+
+interface SettingsViewProps {
+  settings: AppSettings;
+  models: ModelStatus[];
+  onUpdateSettings: (next: AppSettings) => Promise<void>;
+  onOpenModels: () => void;
+  onOpenSetupWizard: () => void;
+}
+
+const SECTION_TABS: { id: SettingsSectionTab; label: string }[] = [
+  { id: "general", label: "General" },
+  { id: "voice", label: "Voice & Mic" },
+  { id: "engine", label: "Local Engine" },
+  { id: "shortcuts", label: "Shortcuts" },
+  { id: "corrections", label: "Corrections" },
+];
 
 function formatMb(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
-import {
-  CheckCircleIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  CloudIcon,
-  DownloadCircleIcon,
-  KeyboardIcon,
-  MonitorIcon,
-  MoonIcon,
-  SlidersIcon,
-  SunIcon,
-} from "./WinIcons";
 
-interface SettingsViewProps {
-  settings: AppSettings;
-  activeTab: SettingsTab;
-  onChangeTab: (tab: SettingsTab) => void;
-  onUpdateSettings: (next: AppSettings) => Promise<void>;
-  onKeyStatusChanged: () => void;
-  onModelsChanged: () => void;
+function buildShortcutComboFromEvent(
+  e: React.KeyboardEvent<HTMLInputElement>,
+): string | null {
+  const modKeys = ["Control", "Alt", "Shift", "Meta"];
+  if (modKeys.includes(e.key)) return null;
+
+  const parts: string[] = [];
+  if (e.ctrlKey) parts.push("Ctrl");
+  if (e.altKey) parts.push("Alt");
+  if (e.shiftKey) parts.push("Shift");
+  if (e.metaKey) parts.push("Win");
+
+  let mainKey = e.key;
+  if (e.code === "Space" || mainKey === " ") mainKey = "Space";
+  else if (mainKey.length === 1) mainKey = mainKey.toUpperCase();
+  else if (/^F([1-9]|1[0-2])$/i.test(mainKey))
+    mainKey = mainKey.toUpperCase();
+
+  parts.push(mainKey);
+  return parts.join("+");
 }
-
-const SIDEBAR_TABS: { id: SettingsTab; label: string }[] = [
-  { id: "appearance", label: "Appearance" },
-  { id: "behavior", label: "Behavior & Keys" },
-  { id: "online", label: "Online Provider" },
-  { id: "offline", label: "Offline Models" },
-];
 
 export default function SettingsView({
   settings,
-  activeTab,
-  onChangeTab,
+  models,
   onUpdateSettings,
-  onKeyStatusChanged,
-  onModelsChanged,
+  onOpenModels,
+  onOpenSetupWizard,
 }: SettingsViewProps) {
-  const [apiKeyInput, setApiKeyInput] = useState<string>("");
-  const [hasKey, setHasKey] = useState<boolean>(false);
-  const [keyAction, setKeyAction] = useState<"save" | "test" | "delete" | null>(
-    null,
+  const [activeTab, setActiveTab] = useState<SettingsSectionTab>("general");
+  const [hotkeyInput, setHotkeyInput] = useState<string>(
+    settings.floatingHotkey,
   );
-  const [keyMessage, setKeyMessage] = useState<{
+  const [recordingHotkey, setRecordingHotkey] = useState<boolean>(false);
+  const [hotkeyMsg, setHotkeyMsg] = useState<{
     type: "ok" | "err";
     text: string;
   } | null>(null);
-  const [models, setModels] = useState<ModelStatus[]>([]);
-  const [modelNote, setModelNote] = useState<string>("");
-  const [progressById, setProgressById] = useState<
-    Record<string, DownloadProgressEvent>
-  >({});
-  const [modelErrors, setModelErrors] = useState<Record<string, string>>({});
-  const [canScrollUp, setCanScrollUp] = useState<boolean>(false);
-  const [canScrollDown, setCanScrollDown] = useState<boolean>(false);
-  const [hotkeyInput, setHotkeyInput] = useState<string>(settings.floatingHotkey);
-  const [recordingHotkey, setRecordingHotkey] = useState<boolean>(false);
-  const [hotkeyMsg, setHotkeyMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [copiedHotkeyErr, setCopiedHotkeyErr] = useState<boolean>(false);
+
+  const [voiceHotkeyInput, setVoiceHotkeyInput] = useState<string>(
+    settings.voiceHotkey ?? "Ctrl+Alt+Space",
+  );
+  const [recordingVoiceHotkey, setRecordingVoiceHotkey] =
+    useState<boolean>(false);
+  const [voiceHotkeyMsg, setVoiceHotkeyMsg] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
+  const [copiedVoiceHotkeyErr, setCopiedVoiceHotkeyErr] =
+    useState<boolean>(false);
+
   const [corrFrom, setCorrFrom] = useState<string>("");
   const [corrTo, setCorrTo] = useState<string>("");
   const [corrError, setCorrError] = useState<string | null>(null);
-
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const keyBusy = keyAction !== null;
-
-  const updateScrollState = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    setCanScrollUp(el.scrollTop > 4);
-    setCanScrollDown(el.scrollTop + el.clientHeight < el.scrollHeight - 4);
-  };
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el) el.scrollTop = 0;
-    const id = requestAnimationFrame(updateScrollState);
-    return () => cancelAnimationFrame(id);
-  }, [activeTab, settings.engineMode, models.length, settings.corrections.length]);
 
   useEffect(() => {
     setHotkeyInput(settings.floatingHotkey);
   }, [settings.floatingHotkey]);
 
   useEffect(() => {
-    window.addEventListener("resize", updateScrollState);
-    return () => window.removeEventListener("resize", updateScrollState);
-  }, []);
-
-  const scrollByStep = (delta: number) => {
-    scrollRef.current?.scrollBy({ top: delta, behavior: "smooth" });
-  };
-
-  const refreshKeyStatus = async (providerId: string) => {
-    try {
-      const exists = await invoke<boolean>("has_api_key", { providerId });
-      setHasKey(exists);
-    } catch (err) {
-      setHasKey(false);
-      setKeyMessage({ type: "err", text: String(err) });
-    }
-  };
-
-  const refreshModels = useCallback(async () => {
-    try {
-      const list = await invoke<ModelStatus[]>("list_offline_models");
-      setModels(list);
-    } catch (err) {
-      setModelNote(String(err));
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshKeyStatus(settings.onlineProvider);
-    void refreshModels();
-  }, [settings.onlineProvider, refreshModels]);
-
-  useEffect(() => {
-    if (!("__TAURI_INTERNALS__" in window)) return;
-    let active = true;
-    let unlisten: (() => void) | undefined;
-
-    listen<DownloadProgressEvent>("model-download-progress", (event) => {
-      if (!active) return;
-      const payload = event.payload;
-      if (payload.state === "downloading") {
-        setProgressById((prev) => ({ ...prev, [payload.modelId]: payload }));
-      } else {
-        setProgressById((prev) => {
-          const next = { ...prev };
-          delete next[payload.modelId];
-          return next;
-        });
-        if (payload.state === "error" && payload.error) {
-          setModelErrors((prev) => ({
-            ...prev,
-            [payload.modelId]: payload.error as string,
-          }));
-        }
-        void refreshModels();
-        if (payload.state === "completed") {
-          onModelsChanged();
-        }
-      }
-    })
-      .then((fn) => {
-        if (active) unlisten = fn;
-        else fn();
-      })
-      .catch(() => {});
-
-    return () => {
-      active = false;
-      unlisten?.();
-    };
-  }, [refreshModels, onModelsChanged]);
-
-  const handleSaveKey = async () => {
-    if (!apiKeyInput.trim()) return;
-    setKeyAction("save");
-    setKeyMessage(null);
-    try {
-      await invoke("save_api_key", {
-        providerId: settings.onlineProvider,
-        apiKey: apiKeyInput,
-      });
-      setApiKeyInput("");
-      setHasKey(true);
-      onKeyStatusChanged();
-      setKeyMessage({
-        type: "ok",
-        text: "API key saved in Windows Credential Manager.",
-      });
-    } catch (err) {
-      setKeyMessage({ type: "err", text: String(err) });
-    } finally {
-      setKeyAction(null);
-    }
-  };
-
-  const handleDeleteKey = async () => {
-    setKeyAction("delete");
-    setKeyMessage(null);
-    try {
-      await invoke("delete_api_key", {
-        providerId: settings.onlineProvider,
-      });
-      setHasKey(false);
-      onKeyStatusChanged();
-      setKeyMessage({
-        type: "ok",
-        text: "API key removed from Windows Credential Manager.",
-      });
-    } catch (err) {
-      setKeyMessage({ type: "err", text: String(err) });
-    } finally {
-      setKeyAction(null);
-    }
-  };
-
-  const handleTestKey = async () => {
-    if (!hasKey && apiKeyInput.trim()) {
-      setKeyMessage({
-        type: "err",
-        text: "Click Save first to store your key in Windows Credential Manager, then click Test key.",
-      });
-      return;
-    }
-    setKeyAction("test");
-    setKeyMessage(null);
-    try {
-      const msg = await invoke<string>("test_api_key", {
-        providerId: settings.onlineProvider,
-      });
-      setKeyMessage({ type: "ok", text: msg });
-    } catch (err) {
-      setKeyMessage({ type: "err", text: String(err) });
-    } finally {
-      setKeyAction(null);
-    }
-  };
-
-  const handleDownloadModel = async (modelId: string) => {
-    setModelNote("");
-    setModelErrors((prev) => {
-      const next = { ...prev };
-      delete next[modelId];
-      return next;
-    });
-    setModels((prev) =>
-      prev.map((m) => (m.id === modelId ? { ...m, downloading: true } : m)),
-    );
-    try {
-      await invoke("download_offline_model", { modelId });
-      await refreshModels();
-      onModelsChanged();
-    } catch (err) {
-      const msg = String(err);
-      if (msg !== "Download cancelled.") {
-        setModelErrors((prev) => ({ ...prev, [modelId]: msg }));
-      }
-      await refreshModels();
-    }
-  };
-
-  const handleCancelDownload = async (modelId: string) => {
-    try {
-      await invoke("cancel_offline_download", { modelId });
-    } catch (err) {
-      setModelErrors((prev) => ({ ...prev, [modelId]: String(err) }));
-    }
-  };
-
-  const handleDeleteModel = async (modelId: string) => {
-    setModelNote("");
-    setModelErrors((prev) => {
-      const next = { ...prev };
-      delete next[modelId];
-      return next;
-    });
-    try {
-      await invoke("delete_offline_model", { modelId });
-      await refreshModels();
-      onModelsChanged();
-    } catch (err) {
-      setModelErrors((prev) => ({ ...prev, [modelId]: String(err) }));
-    }
-  };
+    setVoiceHotkeyInput(settings.voiceHotkey ?? "Ctrl+Alt+Space");
+  }, [settings.voiceHotkey]);
 
   const applyHotkeySpec = async (spec: string) => {
     setHotkeyMsg(null);
+    setCopiedHotkeyErr(false);
     const trimmed = spec.trim();
     if (!trimmed) {
-      setHotkeyMsg({ type: "err", text: "Hotkey cannot be empty." });
+      setHotkeyMsg({ type: "err", text: "Mini Bar hotkey cannot be empty." });
       return;
     }
     try {
@@ -295,10 +119,36 @@ export default function SettingsView({
       setHotkeyInput(saved.floatingHotkey);
       setHotkeyMsg({
         type: "ok",
-        text: `Active global hotkey set to ${saved.floatingHotkey}.`,
+        text: `Mini Bar hotkey set to ${saved.floatingHotkey}.`,
       });
     } catch (err) {
       setHotkeyMsg({ type: "err", text: String(err) });
+    }
+  };
+
+  const applyVoiceHotkeySpec = async (spec: string) => {
+    setVoiceHotkeyMsg(null);
+    setCopiedVoiceHotkeyErr(false);
+    const trimmed = spec.trim();
+    if (!trimmed) {
+      setVoiceHotkeyMsg({
+        type: "err",
+        text: "Voice Dictation hotkey cannot be empty.",
+      });
+      return;
+    }
+    try {
+      const saved = await invoke<AppSettings>("save_settings", {
+        newSettings: { ...settings, voiceHotkey: trimmed },
+      });
+      await onUpdateSettings(saved);
+      setVoiceHotkeyInput(saved.voiceHotkey ?? trimmed);
+      setVoiceHotkeyMsg({
+        type: "ok",
+        text: `Voice Dictation hotkey set to ${saved.voiceHotkey ?? trimmed}.`,
+      });
+    } catch (err) {
+      setVoiceHotkeyMsg({ type: "err", text: String(err) });
     }
   };
 
@@ -313,25 +163,31 @@ export default function SettingsView({
       return;
     }
 
-    const modKeys = ["Control", "Alt", "Shift", "Meta"];
-    if (modKeys.includes(e.key)) return;
-
-    const parts: string[] = [];
-    if (e.ctrlKey) parts.push("Ctrl");
-    if (e.altKey) parts.push("Alt");
-    if (e.shiftKey) parts.push("Shift");
-    if (e.metaKey) parts.push("Win");
-
-    let mainKey = e.key;
-    if (e.code === "Space" || mainKey === " ") mainKey = "Space";
-    else if (mainKey.length === 1) mainKey = mainKey.toUpperCase();
-    else if (/^F([1-9]|1[0-2])$/i.test(mainKey)) mainKey = mainKey.toUpperCase();
-
-    parts.push(mainKey);
-    const combo = parts.join("+");
+    const combo = buildShortcutComboFromEvent(e);
+    if (!combo) return;
     setRecordingHotkey(false);
     setHotkeyInput(combo);
     void applyHotkeySpec(combo);
+  };
+
+  const handleVoiceHotkeyKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+  ) => {
+    if (!recordingVoiceHotkey) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (e.key === "Escape") {
+      setRecordingVoiceHotkey(false);
+      setVoiceHotkeyInput(settings.voiceHotkey ?? "Ctrl+Alt+Space");
+      return;
+    }
+
+    const combo = buildShortcutComboFromEvent(e);
+    if (!combo) return;
+    setRecordingVoiceHotkey(false);
+    setVoiceHotkeyInput(combo);
+    void applyVoiceHotkeySpec(combo);
   };
 
   const handleAddCorrection = () => {
@@ -366,159 +222,123 @@ export default function SettingsView({
     });
   };
 
-  const renderTabIcon = (id: SettingsTab) => {
-    switch (id) {
-      case "appearance":
-        return <SlidersIcon className="win-icon" />;
-      case "behavior":
-        return <KeyboardIcon className="win-icon" />;
-      case "online":
-        return <CloudIcon className="win-icon" />;
-      case "offline":
-        return <DownloadCircleIcon className="win-icon" />;
-    }
-  };
+  const installedModels = models.filter((m) => m.installed);
+  const installedBytes = installedModels.reduce(
+    (acc, m) => acc + m.sizeBytes,
+    0,
+  );
+  const bundleNames =
+    installedModels.length > 0
+      ? installedModels.map((m) => m.name).join(" · ")
+      : "No local models downloaded yet";
 
   return (
-    <div className="settings-layout">
-      <nav className="settings-sidebar" aria-label="Settings sections">
-        {SIDEBAR_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            className={`sidebar-tab ${activeTab === tab.id ? "active" : ""}`}
-            onClick={() => onChangeTab(tab.id)}
-          >
-            {renderTabIcon(tab.id)}
-            <span>{tab.label}</span>
-          </button>
-        ))}
-      </nav>
+    <section className="shell-view settings-view">
+      <header className="view-header settings-view-header">
+        <div>
+          <h2 className="view-title">Settings &amp; Preferences</h2>
+          <p className="view-subtitle">
+            Configure appearance, voice input, local ONNX engine, shortcuts, and
+            corrections.
+          </p>
+        </div>
 
-      <section className="settings-panel">
         <div
-          ref={scrollRef}
-          className="settings-scroll"
-          onScroll={updateScrollState}
+          className="settings-segmented"
+          role="tablist"
+          aria-label="Settings categories"
         >
-          {activeTab === "appearance" && (
-            <div className="settings-section">
-              <div className="section-head">
-                <h2>Appearance &amp; Window Geometry</h2>
-                <p>Customize dark/light surfaces and Windows 11/10 corner style.</p>
+          {SECTION_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              className={`settings-seg-btn ${
+                activeTab === tab.id ? "is-active" : ""
+              }`}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <div className="fluent-card settings-list-card" role="tabpanel">
+        {activeTab === "general" && (
+          <>
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <label
+                  htmlFor="shell-settings-theme"
+                  className="settings-row-title"
+                >
+                  Color Theme
+                </label>
+                <small className="settings-row-desc">
+                  Switch between Light Neutral, Dark Charcoal, or System
+                  appearance.
+                </small>
               </div>
-
-              <div className="option-group">
-                <span className="group-label">Color Theme</span>
-                <div className="choice-grid cols-3">
-                  <button
-                    type="button"
-                    className={`choice-card compact ${
-                      settings.theme === "dark" ? "selected" : ""
-                    }`}
-                    onClick={() =>
-                      void onUpdateSettings({ ...settings, theme: "dark" })
-                    }
-                  >
-                    <span className="choice-row">
-                      <MoonIcon className="win-icon" />
-                      <span>Dark</span>
-                    </span>
-                    {settings.theme === "dark" && (
-                      <CheckCircleIcon className="win-icon choice-check" />
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`choice-card compact ${
-                      settings.theme === "light" ? "selected" : ""
-                    }`}
-                    onClick={() =>
-                      void onUpdateSettings({ ...settings, theme: "light" })
-                    }
-                  >
-                    <span className="choice-row">
-                      <SunIcon className="win-icon" />
-                      <span>Light</span>
-                    </span>
-                    {settings.theme === "light" && (
-                      <CheckCircleIcon className="win-icon choice-check" />
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`choice-card compact ${
-                      settings.theme === "system" ? "selected" : ""
-                    }`}
-                    onClick={() =>
-                      void onUpdateSettings({ ...settings, theme: "system" })
-                    }
-                  >
-                    <span className="choice-row">
-                      <MonitorIcon className="win-icon" />
-                      <span>System</span>
-                    </span>
-                    {settings.theme === "system" && (
-                      <CheckCircleIcon className="win-icon choice-check" />
-                    )}
-                  </button>
-                </div>
+              <div className="settings-row-control">
+                <CustomSelect<ThemePreference>
+                  id="shell-settings-theme"
+                  ariaLabel="Color Theme"
+                  value={settings.theme}
+                  options={[
+                    { value: "light", label: "Light (Neutral)" },
+                    { value: "dark", label: "Dark (Charcoal)" },
+                    { value: "system", label: "System Default" },
+                  ]}
+                  onChange={(theme) =>
+                    void onUpdateSettings({ ...settings, theme })
+                  }
+                  className="settings-row-select"
+                />
               </div>
+            </div>
 
-              <div className="option-group">
-                <span className="group-label">Window Corner Style</span>
-                <div className="choice-grid cols-2">
-                  <button
-                    type="button"
-                    className={`choice-card ${
-                      settings.cornerStyle === "rounded" ? "selected" : ""
-                    }`}
-                    onClick={() =>
-                      void onUpdateSettings({
-                        ...settings,
-                        cornerStyle: "rounded",
-                      })
-                    }
-                  >
-                    <div className="choice-text">
-                      <strong>Windows 11 Rounded</strong>
-                      <span>Soft 8px–12px corners</span>
-                    </div>
-                    {settings.cornerStyle === "rounded" && (
-                      <CheckCircleIcon className="win-icon choice-check" />
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`choice-card ${
-                      settings.cornerStyle === "sharp" ? "selected" : ""
-                    }`}
-                    onClick={() =>
-                      void onUpdateSettings({
-                        ...settings,
-                        cornerStyle: "sharp",
-                      })
-                    }
-                  >
-                    <div className="choice-text">
-                      <strong>Windows 10 Sharp</strong>
-                      <span>Crisp 0px square edges</span>
-                    </div>
-                    {settings.cornerStyle === "sharp" && (
-                      <CheckCircleIcon className="win-icon choice-check" />
-                    )}
-                  </button>
-                </div>
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <label
+                  htmlFor="shell-settings-corners"
+                  className="settings-row-title"
+                >
+                  Window Corner Style
+                </label>
+                <small className="settings-row-desc">
+                  Choose Windows 11 rounded corners or Windows 10 sharp
+                  surfaces.
+                </small>
               </div>
+              <div className="settings-row-control">
+                <CustomSelect<CornerStyle>
+                  id="shell-settings-corners"
+                  ariaLabel="Window Corner Style"
+                  value={settings.cornerStyle}
+                  options={[
+                    { value: "rounded", label: "Windows 11 Rounded" },
+                    { value: "sharp", label: "Windows 10 Sharp" },
+                  ]}
+                  onChange={(cornerStyle) =>
+                    void onUpdateSettings({ ...settings, cornerStyle })
+                  }
+                  className="settings-row-select"
+                />
+              </div>
+            </div>
 
-              <label className="setting-toggle-row">
-                <div className="toggle-copy">
-                  <strong>Always keep window on top</strong>
-                  <span>Pin Akshar above other desktop apps</span>
-                </div>
+            <label className="settings-row settings-row-clickable">
+              <div className="settings-row-copy">
+                <span className="settings-row-title">
+                  Always Keep Window on Top
+                </span>
+                <small className="settings-row-desc">
+                  Pin Akshar above other desktop applications.
+                </small>
+              </div>
+              <div className="settings-row-control">
                 <input
                   type="checkbox"
                   className="fluent-switch"
@@ -530,24 +350,20 @@ export default function SettingsView({
                     })
                   }
                 />
-              </label>
-            </div>
-          )}
-
-          {activeTab === "behavior" && (
-            <div className="settings-section">
-              <div className="section-head">
-                <h2>Behavior &amp; Keys</h2>
-                <p>Configure automatic conversion, shortcuts, and personal word corrections.</p>
               </div>
+            </label>
 
-              <label className="setting-toggle-row">
-                <div className="toggle-copy">
-                  <strong>Auto-convert while typing</strong>
-                  <span>
-                    Convert automatically after a brief pause in typing
-                  </span>
-                </div>
+            <label className="settings-row settings-row-clickable">
+              <div className="settings-row-copy">
+                <span className="settings-row-title">
+                  Auto-Convert While Typing
+                </span>
+                <small className="settings-row-desc">
+                  Convert automatically after a brief pause in the Converter
+                  pane.
+                </small>
+              </div>
+              <div className="settings-row-control">
                 <input
                   type="checkbox"
                   className="fluent-switch"
@@ -559,54 +375,273 @@ export default function SettingsView({
                     })
                   }
                 />
-              </label>
-
-              <div className="option-group">
-                <span className="group-label">Hotkey Mode</span>
-                <div className="segmented-control full-width" role="tablist">
-                  <button
-                    type="button"
-                    className={settings.hotkeyMode === "hold" ? "active" : ""}
-                    onClick={() =>
-                      void onUpdateSettings({
-                        ...settings,
-                        hotkeyMode: "hold",
-                      })
-                    }
-                  >
-                    Hold to talk
-                  </button>
-                  <button
-                    type="button"
-                    className={settings.hotkeyMode === "toggle" ? "active" : ""}
-                    onClick={() =>
-                      void onUpdateSettings({
-                        ...settings,
-                        hotkeyMode: "toggle",
-                      })
-                    }
-                  >
-                    Toggle
-                  </button>
-                </div>
               </div>
+            </label>
 
-              <div className="option-group">
-                <span className="group-label">Global Hotkey</span>
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <span className="settings-row-title">Setup Wizard</span>
+                <small className="settings-row-desc">
+                  Re-run first-time setup to check offline models and test your
+                  microphone.
+                </small>
+              </div>
+              <div className="settings-row-control">
+                <button
+                  type="button"
+                  className="fluent-btn"
+                  onClick={onOpenSetupWizard}
+                >
+                  Run Setup Wizard…
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+
+        {activeTab === "voice" && (
+          <>
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <label
+                  htmlFor="shell-settings-voice-lang"
+                  className="settings-row-title"
+                >
+                  Voice Recognition Language
+                </label>
+                <small className="settings-row-desc">
+                  Hint local Whisper speech recognition toward Hindi, English,
+                  or auto-detect.
+                </small>
+              </div>
+              <div className="settings-row-control">
+                <CustomSelect<string>
+                  id="shell-settings-voice-lang"
+                  ariaLabel="Voice Recognition Language"
+                  value={settings.voiceLanguage ?? "auto"}
+                  options={[
+                    { value: "auto", label: "Auto-detect" },
+                    { value: "hi", label: "Hindi" },
+                    { value: "en", label: "English" },
+                  ]}
+                  onChange={(voiceLanguage) =>
+                    void onUpdateSettings({ ...settings, voiceLanguage })
+                  }
+                  className="settings-row-select"
+                />
+              </div>
+            </div>
+
+            <label className="settings-row settings-row-clickable">
+              <div className="settings-row-copy">
+                <span className="settings-row-title">Auto-Punctuation</span>
+                <small className="settings-row-desc">
+                  Automatically add commas, periods, and capitalization during
+                  English dictation. Turn off for plain lowercase text.
+                </small>
+              </div>
+              <div className="settings-row-control">
+                <input
+                  type="checkbox"
+                  className="fluent-switch"
+                  checked={settings.autoPunctuation ?? true}
+                  onChange={(e) =>
+                    void onUpdateSettings({
+                      ...settings,
+                      autoPunctuation: e.target.checked,
+                    })
+                  }
+                />
+              </div>
+            </label>
+
+            <label className="settings-row settings-row-clickable">
+              <div className="settings-row-copy">
+                <span className="settings-row-title">
+                  Continuous Hands-Free Dictation
+                </span>
+                <small className="settings-row-desc">
+                  Stream phrases live into the active Windows app as you speak
+                  in English (Live) without pressing Stop after every sentence.
+                </small>
+              </div>
+              <div className="settings-row-control">
+                <input
+                  type="checkbox"
+                  className="fluent-switch"
+                  checked={settings.continuousDictation ?? true}
+                  onChange={(e) =>
+                    void onUpdateSettings({
+                      ...settings,
+                      continuousDictation: e.target.checked,
+                    })
+                  }
+                />
+              </div>
+            </label>
+
+            <MicrophoneControls
+              idPrefix="settings-mic"
+              variant="rows"
+              selectedMicrophone={settings.selectedMicrophone}
+              micSensitivity={settings.micSensitivity ?? 1.0}
+              onSelectMicrophone={(selectedMicrophone) =>
+                void onUpdateSettings({ ...settings, selectedMicrophone })
+              }
+              onChangeSensitivity={(micSensitivity) =>
+                void onUpdateSettings({ ...settings, micSensitivity })
+              }
+            />
+          </>
+        )}
+
+        {activeTab === "engine" && (
+          <>
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <span className="settings-row-title">Active Local Models</span>
+                <small className="settings-row-desc">
+                  {bundleNames} ({formatMb(installedBytes)} on disk)
+                </small>
+              </div>
+              <div className="settings-row-control">
+                <button
+                  type="button"
+                  className="fluent-btn"
+                  onClick={onOpenModels}
+                >
+                  Manage Offline Models →
+                </button>
+              </div>
+            </div>
+
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <span className="settings-row-title">Idle Memory Unload</span>
+                <small className="settings-row-desc">
+                  Automatically releases local ONNX sessions ~5 min after
+                  translation to save RAM.
+                </small>
+              </div>
+              <div className="settings-row-control">
+                <span className="pill-badge pill-accent">Enabled</span>
+              </div>
+            </div>
+
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <span className="settings-row-title">Offline Execution</span>
+                <small className="settings-row-desc">
+                  Akshar converts and dictates offline. Internet is used only to
+                  download models.
+                </small>
+              </div>
+              <div className="settings-row-control">
+                <span className="mono-chip">100% Local ONNX</span>
+              </div>
+            </div>
+          </>
+        )}
+
+        {activeTab === "shortcuts" && (
+          <>
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <label
+                  htmlFor="shell-settings-hotkey-mode"
+                  className="settings-row-title"
+                >
+                  Dictation Hotkey Mode
+                </label>
+                <small className="settings-row-desc">
+                  Choose whether holding or tapping the voice shortcut controls
+                  dictation.
+                </small>
+              </div>
+              <div className="settings-row-control">
+                <CustomSelect<HotkeyMode>
+                  id="shell-settings-hotkey-mode"
+                  ariaLabel="Hotkey Mode"
+                  value={settings.hotkeyMode}
+                  options={[
+                    { value: "hold", label: "Hold" },
+                    { value: "toggle", label: "Toggle" },
+                  ]}
+                  onChange={(hotkeyMode) =>
+                    void onUpdateSettings({ ...settings, hotkeyMode })
+                  }
+                  className="settings-row-select"
+                />
+              </div>
+            </div>
+
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <span className="settings-row-title">
+                  Mini Bar &amp; Convert Hotkey
+                </span>
+                <small className="settings-row-desc">
+                  Global shortcut (inside any text area) to toggle the Mini Bar
+                  or convert highlighted text.
+                </small>
+                {hotkeyMsg && (
+                  <div className="inline-error-row">
+                    <span
+                      className={`feedback ${
+                        hotkeyMsg.type === "ok" ? "feedback-ok" : "feedback-err"
+                      }`}
+                    >
+                      {hotkeyMsg.text}
+                    </span>
+                    {hotkeyMsg.type === "err" && (
+                      <button
+                        type="button"
+                        className="inline-copy-err-btn"
+                        onClick={() => {
+                          void navigator.clipboard
+                            .writeText(hotkeyMsg.text)
+                            .then(() => {
+                              setCopiedHotkeyErr(true);
+                              window.setTimeout(
+                                () => setCopiedHotkeyErr(false),
+                                1500,
+                              );
+                            })
+                            .catch(() => {});
+                        }}
+                      >
+                        {copiedHotkeyErr ? (
+                          <CheckIcon className="win-icon-sm" />
+                        ) : (
+                          <CopyIcon className="win-icon-sm" />
+                        )}
+                        <span>{copiedHotkeyErr ? "Copied" : "Copy"}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div className="settings-row-control settings-row-control-wide">
                 <div className="input-row">
                   <input
                     type="text"
+                    className="fluent-input mono-input"
                     readOnly={recordingHotkey}
-                    value={recordingHotkey ? "Press shortcut keys (Esc to cancel)..." : hotkeyInput}
+                    value={
+                      recordingHotkey
+                        ? "Press shortcut keys (Esc to cancel)..."
+                        : hotkeyInput
+                    }
                     onChange={(e) => setHotkeyInput(e.target.value)}
                     onKeyDown={handleHotkeyKeyDown}
-                    placeholder="Ctrl+Alt+Space"
+                    placeholder="Ctrl+Alt+H"
                   />
                   <button
                     type="button"
-                    className="ghost-btn"
+                    className="fluent-btn"
                     onClick={() => {
                       setHotkeyMsg(null);
+                      setRecordingVoiceHotkey(false);
                       setRecordingHotkey((r) => !r);
                     }}
                   >
@@ -620,41 +655,139 @@ export default function SettingsView({
                   >
                     Apply
                   </button>
-                </div>
-                <div className="btn-row">
                   <button
                     type="button"
-                    className="ghost-btn"
+                    className="fluent-btn"
                     onClick={() => {
                       setRecordingHotkey(false);
-                      void applyHotkeySpec("Ctrl+Alt+Space");
+                      void applyHotkeySpec("Ctrl+Alt+H");
                     }}
                   >
-                    Reset to Ctrl+Alt+Space
+                    Reset
                   </button>
                 </div>
-                {hotkeyMsg && (
-                  <p
-                    className={`feedback ${
-                      hotkeyMsg.type === "ok" ? "feedback-ok" : "feedback-err"
-                    }`}
-                  >
-                    {hotkeyMsg.text}
-                  </p>
+              </div>
+            </div>
+
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <span className="settings-row-title">
+                  Voice Dictation Hotkey
+                </span>
+                <small className="settings-row-desc">
+                  Global shortcut (inside any text area, or when Mini Bar is
+                  open) to start/stop live offline speech dictation.
+                </small>
+                {voiceHotkeyMsg && (
+                  <div className="inline-error-row">
+                    <span
+                      className={`feedback ${
+                        voiceHotkeyMsg.type === "ok"
+                          ? "feedback-ok"
+                          : "feedback-err"
+                      }`}
+                    >
+                      {voiceHotkeyMsg.text}
+                    </span>
+                    {voiceHotkeyMsg.type === "err" && (
+                      <button
+                        type="button"
+                        className="inline-copy-err-btn"
+                        onClick={() => {
+                          void navigator.clipboard
+                            .writeText(voiceHotkeyMsg.text)
+                            .then(() => {
+                              setCopiedVoiceHotkeyErr(true);
+                              window.setTimeout(
+                                () => setCopiedVoiceHotkeyErr(false),
+                                1500,
+                              );
+                            })
+                            .catch(() => {});
+                        }}
+                      >
+                        {copiedVoiceHotkeyErr ? (
+                          <CheckIcon className="win-icon-sm" />
+                        ) : (
+                          <CopyIcon className="win-icon-sm" />
+                        )}
+                        <span>{copiedVoiceHotkeyErr ? "Copied" : "Copy"}</span>
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
-
-              <div className="option-group corrections-group">
-                <div className="toggle-copy">
-                  <strong>Personal Corrections</strong>
-                  <span>
-                    Word-to-word replacements applied after transliteration and stored locally (e.g. he → है).
-                  </span>
+              <div className="settings-row-control settings-row-control-wide">
+                <div className="input-row">
+                  <input
+                    type="text"
+                    className="fluent-input mono-input"
+                    readOnly={recordingVoiceHotkey}
+                    value={
+                      recordingVoiceHotkey
+                        ? "Press shortcut keys (Esc to cancel)..."
+                        : voiceHotkeyInput
+                    }
+                    onChange={(e) => setVoiceHotkeyInput(e.target.value)}
+                    onKeyDown={handleVoiceHotkeyKeyDown}
+                    placeholder="Ctrl+Alt+Space"
+                  />
+                  <button
+                    type="button"
+                    className="fluent-btn"
+                    onClick={() => {
+                      setVoiceHotkeyMsg(null);
+                      setRecordingHotkey(false);
+                      setRecordingVoiceHotkey((r) => !r);
+                    }}
+                  >
+                    {recordingVoiceHotkey ? "Cancel" : "Record"}
+                  </button>
+                  <button
+                    type="button"
+                    className="primary-btn compact-btn"
+                    disabled={
+                      recordingVoiceHotkey || !voiceHotkeyInput.trim()
+                    }
+                    onClick={() =>
+                      void applyVoiceHotkeySpec(voiceHotkeyInput)
+                    }
+                  >
+                    Apply
+                  </button>
+                  <button
+                    type="button"
+                    className="fluent-btn"
+                    onClick={() => {
+                      setRecordingVoiceHotkey(false);
+                      void applyVoiceHotkeySpec("Ctrl+Alt+Space");
+                    }}
+                  >
+                    Reset
+                  </button>
                 </div>
+              </div>
+            </div>
+          </>
+        )}
 
+        {activeTab === "corrections" && (
+          <>
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <span className="settings-row-title">Personal Corrections</span>
+                <small className="settings-row-desc">
+                  Word-to-word replacements stored locally (e.g. he → है).
+                </small>
+                {corrError && (
+                  <p className="feedback feedback-err">{corrError}</p>
+                )}
+              </div>
+              <div className="settings-row-control settings-row-control-wide">
                 <div className="correction-add-row">
                   <input
                     type="text"
+                    className="fluent-input"
                     aria-label="Word to replace"
                     placeholder="From word (e.g. he)"
                     value={corrFrom}
@@ -674,6 +807,7 @@ export default function SettingsView({
                   </span>
                   <input
                     type="text"
+                    className="fluent-input"
                     aria-label="Replacement word"
                     placeholder="To word (e.g. है)"
                     value={corrTo}
@@ -697,381 +831,40 @@ export default function SettingsView({
                     Add
                   </button>
                 </div>
-
-                {corrError && (
-                  <p className="feedback feedback-err">{corrError}</p>
-                )}
-
-                {settings.corrections.length > 0 && (
-                  <div className="correction-list">
-                    {settings.corrections.map((rule, idx) => (
-                      <div key={`${rule.from}-${idx}`} className="correction-row">
-                        <span className="correction-rule-text">
-                          <strong>{rule.from}</strong> → {rule.to}
-                        </span>
-                        <button
-                          type="button"
-                          className="ghost-btn danger-btn"
-                          onClick={() => handleRemoveCorrection(idx)}
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
             </div>
-          )}
 
-          {activeTab === "online" && (
-            <div className="settings-section">
-              <div className="section-head-row">
-                <div className="section-head">
-                  <h2>Online Provider</h2>
-                  <p>
-                    {settings.engineMode === "offline"
-                      ? "Offline mode is active — no API key is required."
-                      : "API keys are stored only in Windows Credential Manager."}
-                  </p>
-                </div>
-                {settings.engineMode === "offline" ? (
-                  <span className="badge badge-muted">Offline active</span>
-                ) : (
-                  <span className={`badge ${hasKey ? "badge-ok" : "badge-warn"}`}>
-                    {hasKey ? "Key saved" : "No key saved"}
+            {settings.corrections.length === 0 ? (
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <span className="correction-empty">
+                    No correction rules added yet.
                   </span>
-                )}
-              </div>
-
-              <div className="option-group">
-                <span className="group-label">Active Engine</span>
-                <div className="segmented-control full-width" role="tablist">
-                  <button
-                    type="button"
-                    className={settings.engineMode === "online" ? "active" : ""}
-                    onClick={() =>
-                      void onUpdateSettings({
-                        ...settings,
-                        engineMode: "online",
-                      })
-                    }
-                  >
-                    Online
-                  </button>
-                  <button
-                    type="button"
-                    className={
-                      settings.engineMode === "offline" ? "active" : ""
-                    }
-                    onClick={() =>
-                      void onUpdateSettings({
-                        ...settings,
-                        engineMode: "offline",
-                      })
-                    }
-                  >
-                    Offline
-                  </button>
                 </div>
               </div>
-
-              {settings.engineMode === "offline" ? (
-                <div className="hotkey-box">
-                  <div className="toggle-copy">
-                    <strong>Running locally in Offline mode</strong>
-                    <span>
-                      On-device ONNX models do not require an API key.
+            ) : (
+              settings.corrections.map((rule, idx) => (
+                <div key={`${rule.from}-${idx}`} className="settings-row">
+                  <div className="settings-row-copy">
+                    <span className="correction-rule-text">
+                      <strong>{rule.from}</strong> → {rule.to}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className="ghost-btn"
-                    onClick={() => onChangeTab("offline")}
-                  >
-                    Offline Models →
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <label className="field">
-                    <span>Provider</span>
-                    <select
-                      value={settings.onlineProvider}
-                      onChange={(e) =>
-                        void onUpdateSettings({
-                          ...settings,
-                          onlineProvider: e.target.value,
-                        })
-                      }
-                    >
-                      {ONLINE_PROVIDERS.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="field">
-                    <span>API Subscription Key</span>
-                    <div className="input-row">
-                      <input
-                        type="password"
-                        autoComplete="off"
-                        placeholder={
-                          hasKey
-                            ? "Enter new key to replace stored key..."
-                            : "Paste Sarvam AI subscription key..."
-                        }
-                        value={apiKeyInput}
-                        onChange={(e) => setApiKeyInput(e.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className="primary-btn compact-btn"
-                        disabled={keyBusy || !apiKeyInput.trim()}
-                        onClick={() => void handleSaveKey()}
-                      >
-                        {keyAction === "save" ? "Saving..." : "Save"}
-                      </button>
-                    </div>
-                  </label>
-
-                  <div className="btn-row">
+                  <div className="settings-row-control">
                     <button
                       type="button"
-                      className="ghost-btn"
-                      disabled={keyBusy}
-                      onClick={() => void handleTestKey()}
+                      className="fluent-btn danger-btn"
+                      onClick={() => handleRemoveCorrection(idx)}
                     >
-                      {keyAction === "test" ? "Testing..." : "Test key"}
+                      Remove
                     </button>
-                    {hasKey && (
-                      <button
-                        type="button"
-                        className="ghost-btn danger-btn"
-                        disabled={keyBusy}
-                        onClick={() => void handleDeleteKey()}
-                      >
-                        {keyAction === "delete" ? "Removing..." : "Remove key"}
-                      </button>
-                    )}
                   </div>
-
-                  {keyMessage && (
-                    <p
-                      className={`feedback ${
-                        keyMessage.type === "ok" ? "feedback-ok" : "feedback-err"
-                      }`}
-                    >
-                      {keyMessage.text}
-                    </p>
-                  )}
-
-                  <label className="setting-toggle-row">
-                    <div className="toggle-copy">
-                      <strong>Fall back to offline if online fails</strong>
-                      <span>
-                        Automatically try local ONNX engine on network error (for transliteration tasks 1–2 only)
-                      </span>
-                    </div>
-                    <input
-                      type="checkbox"
-                      className="fluent-switch"
-                      checked={settings.fallbackToOffline}
-                      onChange={(e) =>
-                        void onUpdateSettings({
-                          ...settings,
-                          fallbackToOffline: e.target.checked,
-                        })
-                      }
-                    />
-                  </label>
-                </>
-              )}
-            </div>
-          )}
-
-          {activeTab === "offline" && (
-            <div className="settings-section">
-              <div className="section-head-row">
-                <div className="section-head">
-                  <h2>Offline Models</h2>
-                  <p>
-                    Download and verify ONNX models locally from Hugging Face.
-                  </p>
                 </div>
-                <span className="badge badge-ok">Transliteration Ready</span>
-              </div>
-
-              <div className="option-group">
-                <span className="group-label">Active Engine</span>
-                <div className="segmented-control full-width" role="tablist">
-                  <button
-                    type="button"
-                    className={settings.engineMode === "online" ? "active" : ""}
-                    onClick={() =>
-                      void onUpdateSettings({
-                        ...settings,
-                        engineMode: "online",
-                      })
-                    }
-                  >
-                    Online
-                  </button>
-                  <button
-                    type="button"
-                    className={
-                      settings.engineMode === "offline" ? "active" : ""
-                    }
-                    onClick={() =>
-                      void onUpdateSettings({
-                        ...settings,
-                        engineMode: "offline",
-                      })
-                    }
-                  >
-                    Offline
-                  </button>
-                </div>
-              </div>
-
-              {modelNote && <p className="feedback feedback-err">{modelNote}</p>}
-
-              <div className="model-list">
-                {models.map((m) => {
-                  const prog = progressById[m.id];
-                  const isDownloading =
-                    m.downloading || prog?.state === "downloading";
-                  const errMsg = modelErrors[m.id];
-                  const pct = isDownloading
-                    ? Math.min(100, Math.max(0, prog?.percent ?? 0))
-                    : m.installed
-                      ? 100
-                      : 0;
-
-                  return (
-                    <div key={m.id} className="model-row">
-                      <div className="model-info">
-                        <div className="model-name-line">
-                          <strong>{m.name}</strong>
-                          <span
-                            className={`badge ${
-                              isDownloading
-                                ? "badge-warn"
-                                : m.installed
-                                  ? "badge-ok"
-                                  : "badge-muted"
-                            }`}
-                          >
-                            {isDownloading
-                              ? `Downloading ${Math.round(pct)}%`
-                              : m.installed
-                                ? "Installed"
-                                : "Not installed"}
-                          </span>
-                        </div>
-                        <div className="model-meta">
-                          <span>{m.task}</span>
-                          <span>• {m.languages.join(" ↔ ")}</span>
-                          <span>• {m.sizeLabel}</span>
-                          <span>• {m.files.length} files</span>
-                          <span>• {m.license}</span>
-                        </div>
-                        <div className="progress-track" aria-hidden="true">
-                          <div
-                            className="progress-fill"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        {isDownloading && prog && (
-                          <div className="model-progress-meta">
-                            <span>
-                              {formatMb(prog.bytesDownloaded)} /{" "}
-                              {formatMb(prog.totalBytes)}
-                            </span>
-                            {prog.currentFile && (
-                              <span>
-                                • {prog.currentFile} ({prog.fileIndex}/
-                                {prog.fileCount})
-                              </span>
-                            )}
-                          </div>
-                        )}
-                        {errMsg && <div className="model-error">{errMsg}</div>}
-                      </div>
-                      <div className="model-actions">
-                        {isDownloading ? (
-                          <button
-                            type="button"
-                            className="ghost-btn danger-btn"
-                            onClick={() => void handleCancelDownload(m.id)}
-                          >
-                            Cancel
-                          </button>
-                        ) : m.installed ? (
-                          <button
-                            type="button"
-                            className="ghost-btn danger-btn"
-                            onClick={() => void handleDeleteModel(m.id)}
-                          >
-                            Delete
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="ghost-btn"
-                            onClick={() => void handleDownloadModel(m.id)}
-                          >
-                            Download
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <p className="license-note">
-                <strong>Licenses &amp; Attribution:</strong> Models are fetched
-                directly from Hugging Face at pinned commits into your local app
-                data folder. Indic-Transliterate is Apache-2.0 (trained on
-                AI4Bharat Aksharantar). OPUS-MT EN↔HI ONNX weights are converted
-                from Helsinki-NLP (Apache-2.0 card; upstream CC-BY-4.0). Full
-                card license notices are in <code>LICENSES.md</code>.
-              </p>
-            </div>
-          )}
-        </div>
-
-        {(canScrollUp || canScrollDown) && (
-          <div className="scroll-controls" aria-label="Scroll options">
-            <button
-              type="button"
-              className="scroll-btn"
-              disabled={!canScrollUp}
-              onClick={() => scrollByStep(-120)}
-              title="Scroll up"
-              aria-label="Scroll up"
-            >
-              <ChevronUpIcon className="win-icon" />
-              <span>Scroll up</span>
-            </button>
-            <button
-              type="button"
-              className="scroll-btn"
-              disabled={!canScrollDown}
-              onClick={() => scrollByStep(120)}
-              title="Scroll down"
-              aria-label="Scroll down"
-            >
-              <ChevronDownIcon className="win-icon" />
-              <span>Scroll down</span>
-            </button>
-          </div>
+              ))
+            )}
+          </>
         )}
-      </section>
-    </div>
+      </div>
+    </section>
   );
 }

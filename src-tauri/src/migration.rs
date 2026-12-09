@@ -1,29 +1,19 @@
-use keyring::{Entry, Error as KeyringError};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
-// Legacy application and keyring service identifier used strictly for one-time startup migration.
+// Legacy application identifier used strictly for one-time startup folder migration.
 const LEGACY_APP_ID: &str = concat!("com.", "lipi", "switch", ".app");
-const MIGRATED_PROVIDERS: &[&str] = &["sarvam"];
 
 pub fn run_startup_migration(app: &AppHandle) {
     if let Ok(new_dir) = app.path().app_data_dir() {
         let old_dir = new_dir
             .parent()
             .map(|p| p.join(LEGACY_APP_ID))
-            .or_else(|| {
-                std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(LEGACY_APP_ID))
-            });
+            .or_else(|| std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(LEGACY_APP_ID)));
         if let Some(old) = old_dir {
             let _ = migrate_app_data_dir(&old, &new_dir);
         }
-    }
-
-    let store = WindowsKeyringStore;
-    for provider_id in MIGRATED_PROVIDERS {
-        let account = format!("provider:{provider_id}");
-        let _ = migrate_credential_entry(&store, LEGACY_APP_ID, crate::secrets::SERVICE_NAME, &account);
     }
 }
 
@@ -99,73 +89,9 @@ fn copy_file_atomic(src: &Path, dst: &Path) -> std::io::Result<()> {
     fs::rename(&part_path, dst)
 }
 
-trait SecretStoreOps {
-    fn read(&self, service: &str, account: &str) -> Result<Option<String>, String>;
-    fn write(&self, service: &str, account: &str, secret: &str) -> Result<(), String>;
-    fn delete(&self, service: &str, account: &str) -> Result<(), String>;
-}
-
-struct WindowsKeyringStore;
-
-impl SecretStoreOps for WindowsKeyringStore {
-    fn read(&self, service: &str, account: &str) -> Result<Option<String>, String> {
-        let entry = Entry::new(service, account).map_err(|e| e.to_string())?;
-        match entry.get_password() {
-            Ok(secret) => Ok(Some(secret)),
-            Err(KeyringError::NoEntry) => Ok(None),
-            Err(e) => Err(e.to_string()),
-        }
-    }
-
-    fn write(&self, service: &str, account: &str, secret: &str) -> Result<(), String> {
-        let entry = Entry::new(service, account).map_err(|e| e.to_string())?;
-        entry.set_password(secret).map_err(|e| e.to_string())
-    }
-
-    fn delete(&self, service: &str, account: &str) -> Result<(), String> {
-        let entry = Entry::new(service, account).map_err(|e| e.to_string())?;
-        match entry.delete_credential() {
-            Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
-            Err(e) => Err(e.to_string()),
-        }
-    }
-}
-
-fn migrate_credential_entry<S: SecretStoreOps>(
-    store: &S,
-    old_service: &str,
-    new_service: &str,
-    account: &str,
-) -> Result<(), String> {
-    let Some(old_secret) = store.read(old_service, account)? else {
-        return Ok(());
-    };
-    if old_secret.trim().is_empty() {
-        return Ok(());
-    }
-
-    if let Some(existing_new) = store.read(new_service, account)? {
-        if existing_new == old_secret {
-            let _ = store.delete(old_service, account);
-        }
-        return Ok(());
-    }
-
-    store.write(new_service, account, &old_secret)?;
-
-    let confirmed = store.read(new_service, account)?;
-    if confirmed.as_deref() == Some(old_secret.as_str()) {
-        store.delete(old_service, account)?;
-    }
-
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
-    use std::collections::HashMap;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn unique_temp_root(tag: &str) -> PathBuf {
@@ -240,91 +166,5 @@ mod tests {
         assert!(!new_dir.exists());
 
         let _ = fs::remove_dir_all(&root);
-    }
-
-    struct MockStore {
-        data: RefCell<HashMap<(String, String), String>>,
-        fail_confirm_read: bool,
-    }
-
-    impl MockStore {
-        fn new() -> Self {
-            Self {
-                data: RefCell::new(HashMap::new()),
-                fail_confirm_read: false,
-            }
-        }
-    }
-
-    impl SecretStoreOps for MockStore {
-        fn read(&self, service: &str, account: &str) -> Result<Option<String>, String> {
-            if self.fail_confirm_read && service == "com.akshar.desktop" {
-                return Ok(None);
-            }
-            Ok(self
-                .data
-                .borrow()
-                .get(&(service.to_string(), account.to_string()))
-                .cloned())
-        }
-
-        fn write(&self, service: &str, account: &str, secret: &str) -> Result<(), String> {
-            self.data
-                .borrow_mut()
-                .insert((service.to_string(), account.to_string()), secret.to_string());
-            Ok(())
-        }
-
-        fn delete(&self, service: &str, account: &str) -> Result<(), String> {
-            self.data
-                .borrow_mut()
-                .remove(&(service.to_string(), account.to_string()));
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn credential_migration_copies_confirms_then_deletes_and_is_idempotent() {
-        let store = MockStore::new();
-        store
-            .write(LEGACY_APP_ID, "provider:sarvam", "test-secret-value")
-            .unwrap();
-
-        migrate_credential_entry(&store, LEGACY_APP_ID, "com.akshar.desktop", "provider:sarvam")
-            .unwrap();
-
-        assert_eq!(
-            store.read("com.akshar.desktop", "provider:sarvam").unwrap().as_deref(),
-            Some("test-secret-value")
-        );
-        assert_eq!(
-            store.read(LEGACY_APP_ID, "provider:sarvam").unwrap(),
-            None
-        );
-
-        // Re-running when nothing left to migrate is silent and preserves new key
-        migrate_credential_entry(&store, LEGACY_APP_ID, "com.akshar.desktop", "provider:sarvam")
-            .unwrap();
-        assert_eq!(
-            store.read("com.akshar.desktop", "provider:sarvam").unwrap().as_deref(),
-            Some("test-secret-value")
-        );
-    }
-
-    #[test]
-    fn credential_migration_keeps_old_entry_if_new_confirmation_fails() {
-        let mut store = MockStore::new();
-        store.fail_confirm_read = true;
-        store
-            .write(LEGACY_APP_ID, "provider:sarvam", "test-secret-value")
-            .unwrap();
-
-        migrate_credential_entry(&store, LEGACY_APP_ID, "com.akshar.desktop", "provider:sarvam")
-            .unwrap();
-
-        assert_eq!(
-            store.read(LEGACY_APP_ID, "provider:sarvam").unwrap().as_deref(),
-            Some("test-secret-value")
-        );
     }
 }

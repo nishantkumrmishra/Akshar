@@ -13,10 +13,10 @@
     "windows": [
       {
         "title": "Akshar",
-        "width": 740,
-        "height": 436,
-        "minWidth": 640,
-        "minHeight": 385,
+        "width": 1120,
+        "height": 640,
+        "minWidth": 760,
+        "minHeight": 520,
         "resizable": true,
         "decorations": false,
         "transparent": true
@@ -25,7 +25,7 @@
         "label": "floating",
         "title": "Akshar Bar",
         "url": "index.html?window=floating",
-        "width": 436,
+        "width": 456,
         "height": 52,
         "resizable": false,
         "decorations": false,
@@ -38,7 +38,7 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
     }
   },
   "bundle": {

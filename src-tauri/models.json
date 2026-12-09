@@ -1,7 +1,14 @@
 [
   {
     "id": "indic-transliterate-onnx",
-    "name": "Indic-Transliterate (EN ↔ HI + 4 Indic, ONNX)",
+    "name": "Indic-Transliterate (12.8 MB)",
+    "category": "text",
+    "direction": "bi",
+    "edition": "Standard",
+    "tier": "low",
+    "minRamGb": 1,
+    "ramUsageLabel": "~60 MB RAM",
+    "summary": "Phonetic Hinglish ↔ Devanagari transliteration",
     "task": "transliterate",
     "languages": ["en-IN", "hi-IN"],
     "sizeBytes": 12799214,
@@ -37,13 +44,244 @@
     ]
   },
   {
+    "id": "moonshine-base-onnx",
+    "name": "Moonshine Base EN INT8 (66.7 MB)",
+    "category": "voice",
+    "direction": "en",
+    "edition": "Live EN · Instant",
+    "tier": "low",
+    "minRamGb": 2,
+    "ramUsageLabel": "~200 MB RAM",
+    "summary": "Real-time hands-free English dictation (Windows 11 Voice Typing style)",
+    "task": "voice",
+    "languages": ["en-IN"],
+    "sizeBytes": 66679013,
+    "sizeLabel": "66.7 MB",
+    "license": "MIT (upstream: Useful Sensors Moonshine)",
+    "repo": "onnx-community/moonshine-base-ONNX",
+    "revision": "b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad",
+    "files": [
+      {
+        "path": "config.json",
+        "url": "https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad/config.json",
+        "sizeBytes": 922,
+        "sha256": "fab7241d1e9fc6c2370c4c6dfb5da79bb54d67ed9ab6b507ac51d29d2abe01d1"
+      },
+      {
+        "path": "generation_config.json",
+        "url": "https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad/generation_config.json",
+        "sizeBytes": 147,
+        "sha256": "f9b3f711b57be7def2e50a8942f64f36ee0a55fad5b84ff93a687b6c5bcc1d44"
+      },
+      {
+        "path": "preprocessor_config.json",
+        "url": "https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad/preprocessor_config.json",
+        "sizeBytes": 128,
+        "sha256": "fa43a7017ef85cd1d0fba0d9aae77c8adb16990ae6f11115631f41ec5d8aa679"
+      },
+      {
+        "path": "tokenizer.json",
+        "url": "https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad/tokenizer.json",
+        "sizeBytes": 3761754,
+        "sha256": "7b913404bdd039af4756783218af4440bc07fb7d6d8258d677e34f95b3ec416f"
+      },
+      {
+        "path": "onnx/encoder_model_int8.onnx",
+        "url": "https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad/onnx/encoder_model_int8.onnx",
+        "sizeBytes": 20488801,
+        "sha256": "4edb38db96b52ddee5a3b25d2211bb6394f9a9a2d95f67bce0e8c861da018a4d"
+      },
+      {
+        "path": "onnx/decoder_model_merged_int8.onnx",
+        "url": "https://huggingface.co/onnx-community/moonshine-base-ONNX/resolve/b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad/onnx/decoder_model_merged_int8.onnx",
+        "sizeBytes": 42427261,
+        "sha256": "45febab0347ffbe1326459e092ae20a2cfda10ca33ab018b3c299247284de61b"
+      }
+    ]
+  },
+  {
+    "id": "whisper-tiny-onnx",
+    "name": "Whisper Tiny INT8 (43.3 MB)",
+    "category": "voice",
+    "direction": "multi",
+    "edition": "Fast · Low-End PC",
+    "tier": "low",
+    "minRamGb": 2,
+    "ramUsageLabel": "~150 MB RAM",
+    "summary": "Fastest offline speech recognition for low-end PCs",
+    "task": "voice",
+    "languages": ["hi-IN", "en-IN"],
+    "sizeBytes": 43331038,
+    "sizeLabel": "43.3 MB",
+    "license": "Apache-2.0 (upstream: OpenAI Whisper)",
+    "repo": "onnx-community/whisper-tiny",
+    "revision": "ff4177021cc41f7db950912b73ea4fdf7d01d8e7",
+    "files": [
+      {
+        "path": "config.json",
+        "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/config.json",
+        "sizeBytes": 2243,
+        "sha256": "46aeea0a406afbeb563fc8e59ca10609203df4299af6a83f73752fef369efd2d"
+      },
+      {
+        "path": "generation_config.json",
+        "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/generation_config.json",
+        "sizeBytes": 3772,
+        "sha256": "f5c67e5a4f7102f8cb4d058bc95da276bbc19eeec997267c3bb0f25ef68facd1"
+      },
+      {
+        "path": "preprocessor_config.json",
+        "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/preprocessor_config.json",
+        "sizeBytes": 339,
+        "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d"
+      },
+      {
+        "path": "tokenizer.json",
+        "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/tokenizer.json",
+        "sizeBytes": 2480466,
+        "sha256": "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566"
+      },
+      {
+        "path": "onnx/encoder_model_int8.onnx",
+        "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/encoder_model_int8.onnx",
+        "sizeBytes": 10124977,
+        "sha256": "03ff3c99ce804f79a42afd6212c9492eb75e55625926de66f8fc192e9567d336"
+      },
+      {
+        "path": "onnx/decoder_model_merged_int8.onnx",
+        "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/decoder_model_merged_int8.onnx",
+        "sizeBytes": 30719241,
+        "sha256": "25e807a962b6349356d0ea5d0dfe530b7e5bf0e2a484aeca0359d03143faddd3"
+      }
+    ]
+  },
+  {
+    "id": "whisper-base-onnx",
+    "name": "Whisper Base INT8 (79.4 MB)",
+    "category": "voice",
+    "direction": "multi",
+    "edition": "Balanced · Mid PC",
+    "tier": "mid",
+    "minRamGb": 4,
+    "ramUsageLabel": "~240 MB RAM",
+    "summary": "Balanced Hindi & English speech accuracy on CPU",
+    "task": "voice",
+    "languages": ["hi-IN", "en-IN"],
+    "sizeBytes": 79381492,
+    "sizeLabel": "79.4 MB",
+    "license": "Apache-2.0 (upstream: OpenAI Whisper)",
+    "repo": "onnx-community/whisper-base",
+    "revision": "27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c",
+    "files": [
+      {
+        "path": "config.json",
+        "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/config.json",
+        "sizeBytes": 2243,
+        "sha256": "f4d0608f7d918166da7edb3e188de5ef1bfe70d9802e785d271fd88111e9cf4b"
+      },
+      {
+        "path": "generation_config.json",
+        "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/generation_config.json",
+        "sizeBytes": 3832,
+        "sha256": "61070cf8de25b1e9256e8e102ded49d8d24a8369ed36ef84fdf21549e68125a0"
+      },
+      {
+        "path": "preprocessor_config.json",
+        "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/preprocessor_config.json",
+        "sizeBytes": 339,
+        "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d"
+      },
+      {
+        "path": "tokenizer.json",
+        "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/tokenizer.json",
+        "sizeBytes": 2480466,
+        "sha256": "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566"
+      },
+      {
+        "path": "onnx/encoder_model_int8.onnx",
+        "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/encoder_model_int8.onnx",
+        "sizeBytes": 23201297,
+        "sha256": "ca6177401f86a2c6b4dc5f7fc02fbca680678906bd0c22f6d89f0b80f124253f"
+      },
+      {
+        "path": "onnx/decoder_model_merged_int8.onnx",
+        "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/decoder_model_merged_int8.onnx",
+        "sizeBytes": 53693315,
+        "sha256": "fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b"
+      }
+    ]
+  },
+  {
+    "id": "whisper-small-onnx",
+    "name": "Whisper Small INT8 (251.6 MB)",
+    "category": "voice",
+    "direction": "multi",
+    "edition": "Quality · High-End PC",
+    "tier": "high",
+    "minRamGb": 6,
+    "ramUsageLabel": "~500 MB RAM",
+    "summary": "Higher Hindi & English dictation accuracy for capable PCs",
+    "task": "voice",
+    "languages": ["hi-IN", "en-IN"],
+    "sizeBytes": 251563897,
+    "sizeLabel": "251.6 MB",
+    "license": "Apache-2.0 (upstream: OpenAI Whisper)",
+    "repo": "onnx-community/whisper-small",
+    "revision": "36050c46d777d46dc4b5f43f6d90574fc38f8732",
+    "files": [
+      {
+        "path": "config.json",
+        "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/config.json",
+        "sizeBytes": 2227,
+        "sha256": "457854d452f17661e197d74aee12b8e74fb75ba30ebfaa7426d0d61ea1e08a18"
+      },
+      {
+        "path": "generation_config.json",
+        "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/generation_config.json",
+        "sizeBytes": 3893,
+        "sha256": "f538b28220c6a6d6f1af1458d4141cacb4ef4963df3de98a19490440c412ddf0"
+      },
+      {
+        "path": "preprocessor_config.json",
+        "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/preprocessor_config.json",
+        "sizeBytes": 339,
+        "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d"
+      },
+      {
+        "path": "tokenizer.json",
+        "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/tokenizer.json",
+        "sizeBytes": 2480466,
+        "sha256": "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566"
+      },
+      {
+        "path": "onnx/encoder_model_int8.onnx",
+        "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/onnx/encoder_model_int8.onnx",
+        "sizeBytes": 92326127,
+        "sha256": "2601c9eb2d345c5916d4576d36f663a7c96589740fb2273828c48c3fc2c7db75"
+      },
+      {
+        "path": "onnx/decoder_model_merged_int8.onnx",
+        "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/onnx/decoder_model_merged_int8.onnx",
+        "sizeBytes": 156750845,
+        "sha256": "ec07c3cbb64172c39791e26ee870a65ac22b458c36722bfe2776b3dbf741e0c9"
+      }
+    ]
+  },
+  {
     "id": "opus-mt-en-hi-onnx",
-    "name": "OPUS-MT English → Hindi (Quantized ONNX)",
+    "name": "OPUS-MT EN → HI (116.7 MB)",
+    "category": "translate",
+    "direction": "en-hi",
+    "edition": "Fast · Low-End PC",
+    "tier": "low",
+    "minRamGb": 2,
+    "ramUsageLabel": "~240 MB RAM",
+    "summary": "Fast lightweight English → Hindi translation",
     "task": "translate",
     "languages": ["en-IN", "hi-IN"],
-    "sizeBytes": 116657716,
+    "sizeBytes": 116657360,
     "sizeLabel": "116.7 MB",
-    "license": "Apache-2.0 (base: Helsinki-NLP; upstream CC-BY-4.0)",
+    "license": "Apache-2.0 (upstream: Helsinki-NLP)",
     "repo": "Xenova/opus-mt-en-hi",
     "revision": "7aad72006a1588a9c3485ed6203aed99eebbc872",
     "files": [
@@ -58,18 +296,6 @@
         "url": "https://huggingface.co/Xenova/opus-mt-en-hi/resolve/7aad72006a1588a9c3485ed6203aed99eebbc872/generation_config.json",
         "sizeBytes": 293,
         "sha256": "d5ed4557b625766a952b6840deb40ec48fb7fb7e3a26014fa5f677e78bed0404"
-      },
-      {
-        "path": "tokenizer_config.json",
-        "url": "https://huggingface.co/Xenova/opus-mt-en-hi/resolve/7aad72006a1588a9c3485ed6203aed99eebbc872/tokenizer_config.json",
-        "sizeBytes": 282,
-        "sha256": "afb1524d71a7f14b031f41bd0e72c994b48a447c95ac565aba3fdb1f2707ebfe"
-      },
-      {
-        "path": "special_tokens_map.json",
-        "url": "https://huggingface.co/Xenova/opus-mt-en-hi/resolve/7aad72006a1588a9c3485ed6203aed99eebbc872/special_tokens_map.json",
-        "sizeBytes": 74,
-        "sha256": "5e4d1f5e759d74cb1c2fe1d165cfc62b5237aa904de759380cd6f43042eec723"
       },
       {
         "path": "tokenizer.json",
@@ -93,12 +319,19 @@
   },
   {
     "id": "opus-mt-hi-en-onnx",
-    "name": "OPUS-MT Hindi → English (Quantized ONNX)",
+    "name": "OPUS-MT HI → EN (115.7 MB)",
+    "category": "translate",
+    "direction": "hi-en",
+    "edition": "Fast · Low-End PC",
+    "tier": "low",
+    "minRamGb": 2,
+    "ramUsageLabel": "~240 MB RAM",
+    "summary": "Fast lightweight Hindi → English translation",
     "task": "translate",
     "languages": ["hi-IN", "en-IN"],
-    "sizeBytes": 115710250,
+    "sizeBytes": 115709896,
     "sizeLabel": "115.7 MB",
-    "license": "Apache-2.0 (base: Helsinki-NLP; upstream CC-BY-4.0)",
+    "license": "Apache-2.0 (upstream: Helsinki-NLP)",
     "repo": "Xenova/opus-mt-hi-en",
     "revision": "99853100ed9d932987a6816e8cf7b1b6742a6116",
     "files": [
@@ -113,18 +346,6 @@
         "url": "https://huggingface.co/Xenova/opus-mt-hi-en/resolve/99853100ed9d932987a6816e8cf7b1b6742a6116/generation_config.json",
         "sizeBytes": 293,
         "sha256": "be22547557d41d19e39168d15ff37b0ed4accc2c2875f9ab7172df10ac558b95"
-      },
-      {
-        "path": "tokenizer_config.json",
-        "url": "https://huggingface.co/Xenova/opus-mt-hi-en/resolve/99853100ed9d932987a6816e8cf7b1b6742a6116/tokenizer_config.json",
-        "sizeBytes": 280,
-        "sha256": "c70075dfbc0b9811f62f81f6220eeb7b9733d263018087bf4ddee9d92eb2e14f"
-      },
-      {
-        "path": "special_tokens_map.json",
-        "url": "https://huggingface.co/Xenova/opus-mt-hi-en/resolve/99853100ed9d932987a6816e8cf7b1b6742a6116/special_tokens_map.json",
-        "sizeBytes": 74,
-        "sha256": "5e4d1f5e759d74cb1c2fe1d165cfc62b5237aa904de759380cd6f43042eec723"
       },
       {
         "path": "tokenizer.json",
@@ -143,6 +364,166 @@
         "url": "https://huggingface.co/Xenova/opus-mt-hi-en/resolve/99853100ed9d932987a6816e8cf7b1b6742a6116/onnx/decoder_model_merged_quantized.onnx",
         "sizeBytes": 58213820,
         "sha256": "52655659006c8ce742cc761282d49b3be4e73bfbf080f1b6a546aa96170d5813"
+      }
+    ]
+  },
+  {
+    "id": "indictrans2-en-hi-onnx",
+    "name": "IndicTrans2 EN → HI (309.3 MB)",
+    "category": "translate",
+    "direction": "en-hi",
+    "edition": "Quality · High-End PC",
+    "tier": "high",
+    "minRamGb": 6,
+    "ramUsageLabel": "~650 MB RAM",
+    "summary": "High-accuracy AI4Bharat English → Hindi translation",
+    "task": "translate",
+    "languages": ["en-IN", "hi-IN"],
+    "sizeBytes": 309337666,
+    "sizeLabel": "309.3 MB",
+    "license": "MIT (upstream: AI4Bharat IndicTrans2)",
+    "repo": "hari31416/indictrans2-en-indic-dist-200M-ONNX-int8",
+    "revision": "1eaa43a3fb76f382f1b22c76e56f6ab4926ad68b",
+    "files": [
+      {
+        "path": "config.json",
+        "url": "https://huggingface.co/hari31416/indictrans2-en-indic-dist-200M-ONNX-int8/resolve/1eaa43a3fb76f382f1b22c76e56f6ab4926ad68b/config.json",
+        "sizeBytes": 1371,
+        "sha256": "1429519f3b36f8bab631ed632b328a3422c19c4225c825dcde27c545746f475e"
+      },
+      {
+        "path": "generation_config.json",
+        "url": "https://huggingface.co/hari31416/indictrans2-en-indic-dist-200M-ONNX-int8/resolve/1eaa43a3fb76f382f1b22c76e56f6ab4926ad68b/generation_config.json",
+        "sizeBytes": 163,
+        "sha256": "6c8b29ae72e680d5a2d9e849567f6f556d3f4e9bbd42434964a646f49b556972"
+      },
+      {
+        "path": "tokenizer_meta.json",
+        "url": "https://huggingface.co/hari31416/indictrans2-en-indic-dist-200M-ONNX-int8/resolve/1eaa43a3fb76f382f1b22c76e56f6ab4926ad68b/tokenizer_meta.json",
+        "sizeBytes": 70,
+        "sha256": "9f18574a040d815695f98ac53e7d8ca18ae38b90a339eb59301690fccfc62437"
+      },
+      {
+        "path": "tokenizer_src.json",
+        "url": "https://huggingface.co/hari31416/indictrans2-en-indic-dist-200M-ONNX-int8/resolve/1eaa43a3fb76f382f1b22c76e56f6ab4926ad68b/tokenizer_src.json",
+        "sizeBytes": 3906621,
+        "sha256": "ac1930c411028ba3a7929f35bc7f62d2e5e837ca24150b661de4f4606469eeca"
+      },
+      {
+        "path": "tokenizer_tgt.json",
+        "url": "https://huggingface.co/hari31416/indictrans2-en-indic-dist-200M-ONNX-int8/resolve/1eaa43a3fb76f382f1b22c76e56f6ab4926ad68b/tokenizer_tgt.json",
+        "sizeBytes": 23869629,
+        "sha256": "51b05cd37636765e158146534d54452be558df32c6ab06ba4caeecdd0266a580"
+      },
+      {
+        "path": "encoder_model.onnx",
+        "url": "https://huggingface.co/hari31416/indictrans2-en-indic-dist-200M-ONNX-int8/resolve/1eaa43a3fb76f382f1b22c76e56f6ab4926ad68b/encoder_model.onnx",
+        "sizeBytes": 831399,
+        "sha256": "87c3d6c6fbc48d9d7081927f3bd59915d5443a06cb63460e0d3705bae74de5a9"
+      },
+      {
+        "path": "encoder_model.onnx.data",
+        "url": "https://huggingface.co/hari31416/indictrans2-en-indic-dist-200M-ONNX-int8/resolve/1eaa43a3fb76f382f1b22c76e56f6ab4926ad68b/encoder_model.onnx.data",
+        "sizeBytes": 73791488,
+        "sha256": "71a4d119514411a3cb3f9d76d2d88d5c4eac7c8e907397d62d5b29e2468a0c16"
+      },
+      {
+        "path": "decoder_model.onnx",
+        "url": "https://huggingface.co/hari31416/indictrans2-en-indic-dist-200M-ONNX-int8/resolve/1eaa43a3fb76f382f1b22c76e56f6ab4926ad68b/decoder_model.onnx",
+        "sizeBytes": 2037502,
+        "sha256": "58c0fafb7ba0f343acba8643a386fab08143d49ef24472cefaecc87080f44e75"
+      },
+      {
+        "path": "decoder_with_past_model.onnx",
+        "url": "https://huggingface.co/hari31416/indictrans2-en-indic-dist-200M-ONNX-int8/resolve/1eaa43a3fb76f382f1b22c76e56f6ab4926ad68b/decoder_with_past_model.onnx",
+        "sizeBytes": 1850479,
+        "sha256": "a2e9a87ff7563f5fc87fe8102188be37fb66771cf30970e649ca67be7f895497"
+      },
+      {
+        "path": "decoder_shared.onnx.data",
+        "url": "https://huggingface.co/hari31416/indictrans2-en-indic-dist-200M-ONNX-int8/resolve/1eaa43a3fb76f382f1b22c76e56f6ab4926ad68b/decoder_shared.onnx.data",
+        "sizeBytes": 203048944,
+        "sha256": "902314746ac629ae2ff584709c03eecdb0b3f7be4fb70ce0ff1bfbe66f14e574"
+      }
+    ]
+  },
+  {
+    "id": "indictrans2-hi-en-onnx",
+    "name": "IndicTrans2 HI → EN (261.7 MB)",
+    "category": "translate",
+    "direction": "hi-en",
+    "edition": "Quality · High-End PC",
+    "tier": "high",
+    "minRamGb": 6,
+    "ramUsageLabel": "~600 MB RAM",
+    "summary": "High-accuracy AI4Bharat Hindi → English translation",
+    "task": "translate",
+    "languages": ["hi-IN", "en-IN"],
+    "sizeBytes": 261713330,
+    "sizeLabel": "261.7 MB",
+    "license": "MIT (upstream: AI4Bharat IndicTrans2)",
+    "repo": "hari31416/indictrans2-indic-en-dist-200M-ONNX-int8",
+    "revision": "a7ecdc0ba73148c6e1d051ca372332471d8aff4f",
+    "files": [
+      {
+        "path": "config.json",
+        "url": "https://huggingface.co/hari31416/indictrans2-indic-en-dist-200M-ONNX-int8/resolve/a7ecdc0ba73148c6e1d051ca372332471d8aff4f/config.json",
+        "sizeBytes": 1370,
+        "sha256": "7268e8cc0fb12d2791d5380595eb44039d03a2066c995f99a1bcc9da8d1100a6"
+      },
+      {
+        "path": "generation_config.json",
+        "url": "https://huggingface.co/hari31416/indictrans2-indic-en-dist-200M-ONNX-int8/resolve/a7ecdc0ba73148c6e1d051ca372332471d8aff4f/generation_config.json",
+        "sizeBytes": 163,
+        "sha256": "6c8b29ae72e680d5a2d9e849567f6f556d3f4e9bbd42434964a646f49b556972"
+      },
+      {
+        "path": "tokenizer_meta.json",
+        "url": "https://huggingface.co/hari31416/indictrans2-indic-en-dist-200M-ONNX-int8/resolve/a7ecdc0ba73148c6e1d051ca372332471d8aff4f/tokenizer_meta.json",
+        "sizeBytes": 70,
+        "sha256": "3e4a3e3131ae95cfd8a84d0de5ca1b00a06752fcebae44b3e641c909166d7d1d"
+      },
+      {
+        "path": "tokenizer_src.json",
+        "url": "https://huggingface.co/hari31416/indictrans2-indic-en-dist-200M-ONNX-int8/resolve/a7ecdc0ba73148c6e1d051ca372332471d8aff4f/tokenizer_src.json",
+        "sizeBytes": 23876630,
+        "sha256": "d15ba1265a61b3b66122aab74e888442093a2c711f51b0f9896108661e1d346c"
+      },
+      {
+        "path": "tokenizer_tgt.json",
+        "url": "https://huggingface.co/hari31416/indictrans2-indic-en-dist-200M-ONNX-int8/resolve/a7ecdc0ba73148c6e1d051ca372332471d8aff4f/tokenizer_tgt.json",
+        "sizeBytes": 3899748,
+        "sha256": "053e948b03403ad9adc43a08e7e5c5d83854fffeddf1aae85e3ca82258698575"
+      },
+      {
+        "path": "encoder_model.onnx",
+        "url": "https://huggingface.co/hari31416/indictrans2-indic-en-dist-200M-ONNX-int8/resolve/a7ecdc0ba73148c6e1d051ca372332471d8aff4f/encoder_model.onnx",
+        "sizeBytes": 831436,
+        "sha256": "79dd1c3d9f90f8bbd48effcc2d150616ac3a97525c8081481f14cd5095567ca6"
+      },
+      {
+        "path": "encoder_model.onnx.data",
+        "url": "https://huggingface.co/hari31416/indictrans2-indic-en-dist-200M-ONNX-int8/resolve/a7ecdc0ba73148c6e1d051ca372332471d8aff4f/encoder_model.onnx.data",
+        "sizeBytes": 120068096,
+        "sha256": "6c402df00dfc45a69607e0231e1e5fd884508b19ca664836c94dd61bfa1ba137"
+      },
+      {
+        "path": "decoder_model.onnx",
+        "url": "https://huggingface.co/hari31416/indictrans2-indic-en-dist-200M-ONNX-int8/resolve/a7ecdc0ba73148c6e1d051ca372332471d8aff4f/decoder_model.onnx",
+        "sizeBytes": 1585382,
+        "sha256": "845cdbaf0ee97d3c8ddff249a2e2d6e475d7ae1781157fcc6d0d651405bb8dd6"
+      },
+      {
+        "path": "decoder_with_past_model.onnx",
+        "url": "https://huggingface.co/hari31416/indictrans2-indic-en-dist-200M-ONNX-int8/resolve/a7ecdc0ba73148c6e1d051ca372332471d8aff4f/decoder_with_past_model.onnx",
+        "sizeBytes": 1398395,
+        "sha256": "bcc818db56bc681fab2d50ca31b99dbcb5f82abbce4dccc92946edf5906fa86e"
+      },
+      {
+        "path": "decoder_shared.onnx.data",
+        "url": "https://huggingface.co/hari31416/indictrans2-indic-en-dist-200M-ONNX-int8/resolve/a7ecdc0ba73148c6e1d051ca372332471d8aff4f/decoder_shared.onnx.data",
+        "sizeBytes": 110052040,
+        "sha256": "abe939ce4d60bcbb9744790640188686c8af084083eb50d63bdbb7266a325d9a"
       }
     ]
   }

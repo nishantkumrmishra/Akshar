@@ -1,17 +1,22 @@
+pub mod indictrans2;
+pub mod indictrans2_text;
 pub mod offline_indic;
-pub mod sarvam;
+pub mod opus_mt;
 
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
+use tauri::AppHandle;
 
-use crate::settings::{AppSettings, ConversionTask, CorrectionRule, EngineMode, TranslationTone};
+use crate::provider::offline_indic::{
+    resolve_translate_model, OfflineIndicProvider, INDIC_TRANSLITERATE_ID,
+};
+use crate::settings::{AppSettings, ConversionTask, CorrectionRule};
 
+#[allow(dead_code)]
 pub const TRANSLITERATE_CHUNK_LIMIT: usize = 1000;
-const OFFLINE_TRANSLATE_PENDING_MSG: &str =
-    "Translation needs Online mode, or the offline English↔Hindi model (coming soon)";
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -24,7 +29,6 @@ pub enum ConversionMode {
 pub struct ConvertRequest {
     pub text: String,
     pub task: ConversionTask,
-    pub tone: TranslationTone,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -33,20 +37,16 @@ pub struct ConvertResponse {
     pub output: String,
     pub provider_used: String,
     pub chunk_count: usize,
-    pub used_fallback: bool,
     pub intermediate_hindi: Option<String>,
+    pub contains_url_or_email: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ProviderErrorKind {
-    MissingApiKey,
-    InvalidApiKey,
-    RateLimited,
-    Offline,
-    Network,
     ModelNotInstalled,
     Unsupported,
+    #[allow(dead_code)]
     NotImplemented,
 }
 
@@ -89,6 +89,7 @@ pub trait TextProvider: Send + Sync {
 
 /// Splits input into UTF-8 safe chunks of at most `max_chars` characters,
 /// preferring newline or whitespace boundaries when available.
+#[allow(dead_code)]
 pub fn chunk_text(text: &str, max_chars: usize) -> Vec<String> {
     if text.is_empty() || max_chars == 0 {
         return Vec::new();
@@ -130,6 +131,7 @@ pub fn chunk_text(text: &str, max_chars: usize) -> Vec<String> {
     chunks
 }
 
+#[allow(dead_code)]
 pub fn split_whitespace_edges(s: &str) -> (&str, &str, &str) {
     let trimmed_start = s.trim_start();
     let leading_len = s.len() - trimmed_start.len();
@@ -299,8 +301,8 @@ async fn run_transliterate_with_corrections(
         output: out,
         provider_used,
         chunk_count: total_chunks.max(1),
-        used_fallback: false,
         intermediate_hindi: None,
+        contains_url_or_email: false,
     })
 }
 
@@ -310,29 +312,32 @@ pub async fn route_convert(
     settings: &AppSettings,
     req: ConvertRequest,
 ) -> Result<ConvertResponse, ProviderError> {
+    route_convert_with_app(models_base_dir, engine_cache, settings, req, None).await
+}
+
+pub async fn route_convert_with_app(
+    models_base_dir: &Path,
+    engine_cache: &offline_indic::OfflineEngineCache,
+    settings: &AppSettings,
+    req: ConvertRequest,
+    app: Option<AppHandle>,
+) -> Result<ConvertResponse, ProviderError> {
     if req.text.trim().is_empty() {
         return Ok(ConvertResponse {
             output: String::new(),
             provider_used: "none".to_string(),
             chunk_count: 0,
-            used_fallback: false,
             intermediate_hindi: None,
+            contains_url_or_email: false,
         });
     }
 
-    let offline_provider = offline_indic::OfflineIndicProvider::new(
-        models_base_dir.to_path_buf(),
-        engine_cache.clone(),
-    );
+    let offline_provider =
+        OfflineIndicProvider::new(models_base_dir.to_path_buf(), engine_cache.clone())
+            .with_app(app);
 
-    match settings.engine_mode {
-        EngineMode::Offline => {
-            if !req.task.supports_offline() {
-                return Err(ProviderError::new(
-                    ProviderErrorKind::Unsupported,
-                    OFFLINE_TRANSLATE_PENDING_MSG,
-                ));
-            }
+    match req.task {
+        ConversionTask::HinglishToHindi | ConversionTask::HindiToHinglish => {
             let mut res = run_transliterate_with_corrections(
                 &offline_provider,
                 &req.text,
@@ -344,91 +349,70 @@ pub async fn route_convert(
             res.intermediate_hindi = None;
             Ok(res)
         }
-        EngineMode::Online => {
-            if settings.online_provider.as_str() != "sarvam" {
-                return Err(ProviderError::new(
-                    ProviderErrorKind::Unsupported,
-                    format!("Unknown online provider: {}", settings.online_provider),
+        ConversionTask::HindiToEnglish => {
+            offline_provider
+                .translate_with_settings(&req.text, "hi-en", settings)
+                .await
+        }
+        ConversionTask::EnglishToHindi => {
+            offline_provider
+                .translate_with_settings(&req.text, "en-hi", settings)
+                .await
+        }
+        ConversionTask::HinglishToEnglish => {
+            let (hi_en_id, hi_en_ok) = resolve_translate_model(models_base_dir, settings, "hi-en");
+            let mut missing: Vec<&str> = Vec::new();
+            if !offline_provider.is_transliterate_installed() {
+                missing.push(OfflineIndicProvider::model_display_name(
+                    INDIC_TRANSLITERATE_ID,
                 ));
             }
-            let online_provider = sarvam::SarvamProvider::new();
-
-            match req.task {
-                ConversionTask::HinglishToHindi | ConversionTask::HindiToHinglish => {
-                    match run_transliterate_with_corrections(
-                        &online_provider,
-                        &req.text,
-                        req.task.from_lang(),
-                        req.task.to_lang(),
-                        &settings.corrections,
-                    )
-                    .await
-                    {
-                        Ok(res) => Ok(res),
-                        Err(online_err)
-                            if settings.fallback_to_offline && req.task.supports_offline() =>
-                        {
-                            match run_transliterate_with_corrections(
-                                &offline_provider,
-                                &req.text,
-                                req.task.from_lang(),
-                                req.task.to_lang(),
-                                &settings.corrections,
-                            )
-                            .await
-                            {
-                                Ok(mut fallback_res) => {
-                                    fallback_res.used_fallback = true;
-                                    Ok(fallback_res)
-                                }
-                                Err(offline_err) => Err(ProviderError::new(
-                                    online_err.kind,
-                                    format!(
-                                        "{} (Offline fallback unavailable: {})",
-                                        online_err.message, offline_err.message
-                                    ),
-                                )),
-                            }
-                        }
-                        Err(err) => Err(err),
-                    }
-                }
-                ConversionTask::EnglishToHindi | ConversionTask::HindiToEnglish => {
-                    online_provider
-                        .convert_with_tone(
-                            &req.text,
-                            req.task.from_lang(),
-                            req.task.to_lang(),
-                            ConversionMode::Translate,
-                            req.tone,
-                        )
-                        .await
-                }
-                ConversionTask::HinglishToEnglish => {
-                    let step1 = run_transliterate_with_corrections(
-                        &online_provider,
-                        &req.text,
-                        "en-IN",
-                        "hi-IN",
-                        &settings.corrections,
-                    )
-                    .await?;
-
-                    let mut step2 = online_provider
-                        .convert_with_tone(
-                            &step1.output,
-                            "hi-IN",
-                            "en-IN",
-                            ConversionMode::Translate,
-                            req.tone,
-                        )
-                        .await?;
-
-                    step2.chunk_count += step1.chunk_count;
-                    step2.intermediate_hindi = Some(step1.output);
-                    Ok(step2)
-                }
+            if !hi_en_ok {
+                missing.push(OfflineIndicProvider::model_display_name(hi_en_id));
             }
+            if !missing.is_empty() {
+                let plural = if missing.len() > 1 { "models" } else { "model" };
+                return Err(ProviderError::new(
+                    ProviderErrorKind::ModelNotInstalled,
+                    format!(
+                        "Missing offline {plural}: {}. Download them to use offline Hinglish → English.",
+                        missing.join(" & ")
+                    ),
+                ));
+            }
+
+            let has_link = indictrans2_text::contains_url_or_email(&req.text);
+            let step1 = run_transliterate_with_corrections(
+                &offline_provider,
+                &req.text,
+                "en-IN",
+                "hi-IN",
+                &settings.corrections,
+            )
+            .await?;
+
+            let mut step2 = offline_provider
+                .translate_with_settings(&step1.output, "hi-en", settings)
+                .await?;
+            step2.provider_used = if step2.provider_used == "offline-opus-mt" {
+                "offline-hinglish-to-english-opus".to_string()
+            } else {
+                "offline-hinglish-to-english".to_string()
+            };
+            step2.chunk_count = (step1.chunk_count + step2.chunk_count).max(1);
+            step2.intermediate_hindi = Some(step1.output);
+            step2.contains_url_or_email = has_link || step2.contains_url_or_email;
+            Ok(step2)
+        }
+        ConversionTask::EnglishDictate | ConversionTask::EnglishDictateRaw => {
+            let corrected = apply_word_corrections(&req.text, &settings.corrections);
+            Ok(ConvertResponse {
+                output: corrected,
+                provider_used: "offline-english-dictate".to_string(),
+                chunk_count: 1,
+                intermediate_hindi: None,
+                contains_url_or_email: indictrans2_text::contains_url_or_email(&req.text),
+            })
         }
     }
 }
@@ -436,7 +420,6 @@ pub async fn route_convert(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     #[test]
     fn chunk_text_keeps_short_text_intact() {
@@ -499,7 +482,9 @@ mod tests {
 
     struct MockTranslit;
     impl TextProvider for MockTranslit {
-        fn id(&self) -> &'static str { "mock" }
+        fn id(&self) -> &'static str {
+            "mock"
+        }
         fn convert<'a>(
             &'a self,
             text: &'a str,
@@ -513,8 +498,8 @@ mod tests {
                     output: mapped,
                     provider_used: "mock".to_string(),
                     chunk_count: 1,
-                    used_fallback: false,
                     intermediate_hindi: None,
+                    contains_url_or_email: false,
                 })
             })
         }
@@ -538,40 +523,86 @@ mod tests {
     }
 
     #[test]
-    fn offline_rejects_translate_and_chain_tasks_with_clear_message() {
-        let mut settings = AppSettings::default();
-        settings.engine_mode = EngineMode::Offline;
+    fn offline_checks_missing_models_for_en_hi_and_hi_en_and_chain() {
+        let settings = AppSettings::default();
+        let empty_dir = std::env::temp_dir().join("akshar_route_empty_models");
+        let _ = std::fs::create_dir_all(&empty_dir);
 
-        for task in [
-            ConversionTask::EnglishToHindi,
-            ConversionTask::HindiToEnglish,
-            ConversionTask::HinglishToEnglish,
-        ] {
-            let res = tauri::async_runtime::block_on(route_convert(
-                &PathBuf::from("."),
-                &offline_indic::OfflineEngineCache::default(),
-                &settings,
-                ConvertRequest {
-                    text: "my name".to_string(),
-                    task,
-                    tone: TranslationTone::Formal,
-                },
-            ));
-            let err = res.expect_err("offline translation should be rejected");
-            assert_eq!(err.message, OFFLINE_TRANSLATE_PENDING_MSG);
-        }
+        let res_en_hi = tauri::async_runtime::block_on(route_convert(
+            &empty_dir,
+            &offline_indic::OfflineEngineCache::default(),
+            &settings,
+            ConvertRequest {
+                text: "my name".to_string(),
+                task: ConversionTask::EnglishToHindi,
+            },
+        ));
+        let err_en_hi = res_en_hi.expect_err("missing EN->HI model should error");
+        assert!(matches!(
+            err_en_hi.kind,
+            ProviderErrorKind::ModelNotInstalled
+        ));
+        assert!(
+            err_en_hi.message.contains("IndicTrans2 EN → HI")
+                || err_en_hi.message.contains("OPUS-MT EN → HI"),
+            "unexpected error: {}",
+            err_en_hi.message
+        );
+
+        let res_hi_en = tauri::async_runtime::block_on(route_convert(
+            &empty_dir,
+            &offline_indic::OfflineEngineCache::default(),
+            &settings,
+            ConvertRequest {
+                text: "मेरा नाम".to_string(),
+                task: ConversionTask::HindiToEnglish,
+            },
+        ));
+        let err_hi_en = res_hi_en.expect_err("missing HI->EN model should error");
+        assert!(matches!(
+            err_hi_en.kind,
+            ProviderErrorKind::ModelNotInstalled
+        ));
+        assert!(
+            err_hi_en.message.contains("IndicTrans2 HI → EN")
+                || err_hi_en.message.contains("OPUS-MT HI → EN"),
+            "unexpected error: {}",
+            err_hi_en.message
+        );
+
+        let res_chain = tauri::async_runtime::block_on(route_convert(
+            &empty_dir,
+            &offline_indic::OfflineEngineCache::default(),
+            &settings,
+            ConvertRequest {
+                text: "mera naam".to_string(),
+                task: ConversionTask::HinglishToEnglish,
+            },
+        ));
+        let err_chain = res_chain.expect_err("missing chain models should error");
+        assert!(matches!(
+            err_chain.kind,
+            ProviderErrorKind::ModelNotInstalled
+        ));
+        assert!(err_chain.message.contains("Indic-Transliterate"));
+        assert!(
+            err_chain.message.contains("IndicTrans2 HI → EN")
+                || err_chain.message.contains("OPUS-MT HI → EN"),
+            "unexpected chain error: {}",
+            err_chain.message
+        );
+
+        let _ = std::fs::remove_dir_all(&empty_dir);
     }
 
     #[test]
-    fn fallback_to_offline_only_applies_to_tasks_1_and_2() {
+    fn offline_task_support_enables_all_tasks() {
         assert!(ConversionTask::HinglishToHindi.supports_offline());
         assert!(ConversionTask::HindiToHinglish.supports_offline());
-        assert!(!ConversionTask::EnglishToHindi.supports_offline());
-        assert!(!ConversionTask::HindiToEnglish.supports_offline());
-        assert!(!ConversionTask::HinglishToEnglish.supports_offline());
-
-        // Verify online Task 3 fails with MissingApiKey instead of falling back to offline
-        // even when fallback_to_offline = true (tested without a credential in isolated key check or check task support)
-        assert!(!ConversionTask::EnglishToHindi.supports_offline());
+        assert!(ConversionTask::EnglishToHindi.supports_offline());
+        assert!(ConversionTask::HindiToEnglish.supports_offline());
+        assert!(ConversionTask::HinglishToEnglish.supports_offline());
+        assert!(ConversionTask::EnglishDictate.supports_offline());
+        assert!(ConversionTask::EnglishDictateRaw.supports_offline());
     }
 }

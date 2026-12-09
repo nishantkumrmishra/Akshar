@@ -5,69 +5,83 @@
  / ___ \|   <\__ \ | | | (_| | |   
 /_/   \_\_|\_\___/_| |_|\__,_|_|   
 
-English / Hinglish <-> Hindi Desktop Utility
+English / Hinglish <-> Hindi Offline Desktop Utility — v0.1.0 (First public beta)
 ```
 
-**Akshar** is a lightweight Windows desktop application built with Tauri 2 (Rust) and React + TypeScript for fast English, Hinglish, and Hindi transliteration and translation — both online via Sarvam AI and offline on-device via ONNX Runtime.
+**Akshar** is a lightweight Windows desktop application built with Tauri 2 (Rust) and React + TypeScript for fast, completely offline English, Hinglish, and Hindi transliteration, translation, and voice dictation on-device via ONNX Runtime. The internet is used only when you choose to download local models in the Model Manager or Setup Wizard.
 
 > Architecture and end-to-end data flows are documented in [docs/process.md](docs/process.md).  
 > Third-party offline model licenses and pinned Hugging Face commits are listed in [LICENSES.md](LICENSES.md).
 
 ---
 
+## v0.1.0 — First public beta Highlights
+
+- **100% Offline ONNX Execution**: Removed all cloud/API-key dependencies; text conversion, translation, and voice dictation run locally in memory.
+- **Complete 5-Way Text & Translation Pipeline**: Added offline English → Hindi (`IndicTrans2 EN→HI` & `OPUS-MT EN→HI`), Hindi → English (`IndicTrans2 HI→EN` & `OPUS-MT HI→EN`), Hinglish ↔ Hindi (`Indic-Transliterate`), and chained Hinglish → English conversion.
+- **Real-Time Hands-Free English Dictation**: Powered by **Moonshine Base EN INT8** (`66.7 MB`, `~245 ms` per 1.5 s phrase on CPU) with 20 ms stateful pause-based [`StreamingVad`](src-tauri/src/voice/dsp.rs) — speak naturally and watch English text type live into any active Windows app without pressing Stop after every sentence.
+- **Multi-Language Offline Voice Dictation**: Supports Hindi, English, and Hinglish speech recognition via **Whisper Tiny / Base / Small INT8** (`43.3 MB` – `251.6 MB`) with live microphone device selection and sensitivity control.
+- **Auto-Punctuation & Depunctuation Controls**: Switch between **`English (Live)`** and **`English (No Punct)`** directly in the Mini Bar dropdown, or toggle **Auto-Punctuation** and **Continuous Hands-Free Dictation** in **Settings → Voice & Mic**.
+- **Redesigned Non-Focus-Stealing Mini Bar**: Compact Windows 11–style floating overlay (`WS_EX_NOACTIVATE`) with dynamic 3-bar audio visualizer, mode switcher, configurable global hotkeys, and direct `SendInput` Unicode insertion.
+- **Hardware-Aware Setup Wizard & Model Manager**: Automatically recommends Fast (`OPUS-MT` / `Whisper Tiny`) or Quality (`IndicTrans2` / `Whisper Base/Small`) bundles based on detected PC RAM and CPU specs, with SHA-256 verified resumable downloads.
+- **Modern Fluent Desktop UI**: Manrope typography across all views, Converter, Voice Dictation, History, Offline Models, Settings, Light/Dark/System themes, and refreshed Akshar application icons.
+
+---
+
 ## Core Capabilities
 
 ```text
-+-------------------------------------------------------------------+
-|                           AKSHAR DESKTOP                          |
-+----------------------------------+--------------------------------+
-|  Main Converter Window           |  Floating Bar (Always-On-Top)  |
-|  - 5 Task Modes (Tasks 1..5)     |  - WS_EX_NOACTIVATE (no focus) |
-|  - Formal / Casual Tone Switch   |  - Collapsed / Expanded Card   |
-|  - Swap Direction (1<->2, 3<->4) |  - Global Hotkey Capture       |
-|  - Auto-Convert & Chunking       |  - Direct Text Insertion       |
-+----------------------------------+--------------------------------+
-                                   |
-           +-----------------------+-----------------------+
-           v                                               v
-+-------------------------+                     +-------------------------+
-|  Online Engine          |                     |  Offline Engine (ONNX)  |
-|  Sarvam AI REST API     |                     |  Indic-Transliterate    |
-|  - /transliterate (1,2) |<-- fallback (1,2) --|  - Byte-level BPE       |
-|  - /translate (3,4)     |                     |  - Beam Search Decoder  |
-|  - Chained (5)          |                     |  - No API key required  |
-+-------------------------+                     +-------------------------+
-           |                                               |
-           +-----------------------+-----------------------+
-                                   v
-         [ Personal Word Corrections ] + [ Credential Manager ]
++-----------------------------------------------------------------------+
+|                            AKSHAR DESKTOP                             |
++-----------------------------------+-----------------------------------+
+|  Main Workspace                   |  Floating Mini Bar                |
+|  - Converter (Tasks 1..5)         |  - WS_EX_NOACTIVATE (no focus)    |
+|  - Voice Dictation View           |  - 3-Bar Live Mic Equalizer       |
+|  - History & Offline Models       |  - Output & Punctuation Selector  |
+|  - First-Time Setup Wizard        |  - Direct SendInput Auto-Insert   |
++-----------------------------------+-----------------------------------+
+                                    |
+                                    v
+        +-----------------------------------------------------------+
+        |               Offline Engine (ONNX Runtime)               |
+        |  - Indic-Transliterate (Hinglish <-> Hindi, 12.8 MB)      |
+        |  - OPUS-MT EN<->HI (Fast/Low-End) & IndicTrans2 (Quality) |
+        |  - Moonshine Base EN INT8 (Live Hands-Free English ASR)   |
+        |  - Whisper Tiny / Base / Small INT8 (Hindi/EN/Hinglish)   |
+        +-----------------------------------------------------------+
+                                    |
+                                    v
+        [ Personal Word Corrections ] + [ Model Manager ] + [ VAD ]
 ```
 
-### Supported Conversion Tasks
+### Supported Tasks & Voice Modes
 
-| # | Task | Mode / Pipeline | Offline Support | Swap |
-|---:|---|---|---:|---:|
-| 1 | Hinglish -> Hindi | Transliterate (`mera naam` -> `मेरा नाम`) | Yes (`Indic-Transliterate`) | Task 2 |
-| 2 | Hindi -> Hinglish | Transliterate (`मेरा नाम` -> `mera naam`) | Yes (`Indic-Transliterate`) | Task 1 |
-| 3 | English -> Hindi | Translate (`my name` -> `मेरा नाम`) | Coming soon (Online only) | Task 4 |
-| 4 | Hindi -> English | Translate (`मेरा नाम` -> `my name`) | Coming soon (Online only) | Task 3 |
-| 5 | Hinglish -> English | Chain: Transliterate -> Translate | Coming soon (Online only) | -- |
+| Task / Mode | Mode / Pipeline | Offline Model(s) | Mini Bar |
+|---|---|---|---|
+| Hinglish → Hindi | Transliterate (`mera naam` → `मेरा नाम`) | `Indic-Transliterate (12.8 MB)` | Yes |
+| Hindi → Hinglish | Transliterate (`मेरा नाम` → `mera naam`) | `Indic-Transliterate (12.8 MB)` | Yes |
+| English → Hindi | Translate (`my name` → `मेरा नाम`) | `IndicTrans2 EN→HI` or `OPUS-MT EN→HI` | Yes |
+| Hindi → English | Translate (`मेरा नाम` → `my name`) | `IndicTrans2 HI→EN` or `OPUS-MT HI→EN` | Yes |
+| Hinglish → English | Chain: Transliterate → Translate | `Indic-Transliterate` + `HI→EN` | Yes |
+| English (Live) | Continuous Hands-Free English Dictation | `Moonshine Base EN INT8 (66.7 MB)` | Yes |
+| English (No Punct) | Live English Dictation (Plain Lowercase) | `Moonshine Base EN INT8 (66.7 MB)` | Yes |
 
-- **Translation Tone (Tasks 3-5)**: Switch between **Formal** (`mode: "formal"`) and **Casual** (`mode: "modern-colloquial"`) using Sarvam AI `mayura:v1`.
-- **Personal Corrections**: Local word-to-word rules (`from -> to`, e.g. `he -> है`) configured in **Settings -> Behavior & Keys** and applied around transliteration.
-- **Offline Fallback Gating**: **Fall back to offline if online fails** applies strictly to tasks supported offline (Tasks 1 and 2). Translation tasks (Tasks 3-5) show a clear prompt when Offline mode is active.
+- **Personal Corrections**: Local word-to-word rules (`from → to`, e.g. `he → है`) configured in **Settings → Personal Corrections** and applied around transliteration.
+- **Lazy Loading & Idle Unload**: ONNX sessions load on demand (`Loading model...`) and automatically unload after ~5 idle minutes to free RAM.
 
-### Floating Bar & Global Hotkey
+### Mini Bar & Global Hotkeys
 
-- **Non-Focus-Stealing Overlay**: Transparent, always-on-top, tool-window bar using Win32 `WS_EX_NOACTIVATE`, `WS_EX_TOOLWINDOW`, `SW_SHOWNOACTIVATE`, and `WM_MOUSEACTIVATE` subclassing so clicking buttons never steals cursor focus from Notepad or other editors.
-- **Global Hotkey (`Ctrl+Alt+Space` default)**: Customizable in Settings (`Hold to talk` or `Toggle`; `Ctrl+Shift+V` is reserved/blocked). Captures selected text from the active window, runs conversion, and opens the review card.
-- **Direct Text Insertion**: Types converted text (including Devanagari Unicode characters) straight into the previously focused window via `SendInput` (`KEYEVENTF_UNICODE`), with automatic clipboard + `Ctrl+V` fallback and clear elevation warnings for Administrator windows.
+- **Non-Focus-Stealing Overlay**: Transparent, always-on-top bar using Win32 `WS_EX_NOACTIVATE`, `WS_EX_TOOLWINDOW`, `SW_SHOWNOACTIVATE`, and `WM_MOUSEACTIVATE` subclassing so clicking controls never steals cursor focus from browsers, Notepad, or other editors.
+- **Global Hotkeys (Customizable in Settings)**:
+  - **Mini Bar & Convert** (`Ctrl+Alt+H` default): Toggle the Mini Bar inside any text area or convert highlighted text.
+  - **Voice Dictation** (`Ctrl+Alt+Space` default): Start/stop dictation in `Hold` or `Toggle` mode (`Ctrl+Shift+V` is reserved/blocked).
+- **Direct Text Insertion**: Types converted or live-dictated text (including Devanagari Unicode characters) straight into the focused window via `SendInput` (`KEYEVENTF_UNICODE`), with automatic clipboard + `Ctrl+V` fallback and clear elevation warnings for Administrator windows.
 
 ### Security, Models & Settings
 
-- **Windows Credential Manager**: Sarvam AI subscription keys are stored natively via the `keyring` crate under service `com.akshar.desktop` — never written to `settings.json` or logs.
-- **Verified Model Manager**: Streams Hugging Face files into `%APPDATA%\com.akshar.desktop\models\<model-id>\` using `.part` staging files, live progress events, cancel/delete support, and SHA-256 verification against pinned commit hashes.
-- **Theming & Window Geometry**: Dark, Light, and System themes, Windows 11 rounded or Windows 10 sharp corners, and Always-on-Top preference persisted automatically in `settings.json`.
+- **Offline-First Network Isolation**: Strict Content-Security-Policy in `tauri.conf.json` blocks outbound webview requests (`connect-src ipc: http://ipc.localhost`). Model downloads enforce HTTPS-only URLs from `models.json` and HTTPS-only redirects.
+- **Verified Model Manager**: Streams pinned Hugging Face commits into `%APPDATA%\com.akshar.desktop\models\<model-id>\` using `.part` staging files, HTTP `Range` resume support, live progress events, cancel/delete actions, and exact SHA-256 verification.
+- **Theming & Window Geometry**: Dark, Light, and System themes, Windows 11 rounded or Windows 10 sharp corners, Manrope font everywhere, and Always-on-Top persistence in `settings.json`.
 
 ---
 
@@ -79,34 +93,49 @@ English / Hinglish <-> Hindi Desktop Utility
 |-- package.json                        # Frontend scripts & dependencies (akshar)
 |-- LICENSES.md                         # Offline model card licenses & pinned commits
 |-- docs/
-|   |-- process.md                      # Detailed architecture & execution pipelines
-|   `-- assets/                         # Documentation media assets (empty placeholder)
+|   `-- process.md                      # Detailed architecture & execution pipelines
 |-- src/                                # React + TypeScript UI
-|   |-- App.tsx                         # Main converter workspace & routing state
-|   |-- App.css                         # Dark/light theme tokens & window layout
-|   |-- types.ts                        # Shared task, settings & IPC interfaces
+|   |-- App.tsx                         # Main workspace, routing & settings state
+|   |-- App.css                         # Fluent Dark/Light theme tokens & layout
+|   |-- floating.css                    # Mini Bar overlay styles & equalizer bars
+|   |-- setup.css                       # First-time setup wizard styles
+|   |-- types.ts                        # Shared task, model, voice & IPC types
 |   `-- components/
-|       |-- TitleBar.tsx                # Frameless titlebar & caption controls
-|       |-- SettingsView.tsx            # Appearance, Keys, Online & Offline tabs
-|       |-- FloatingBar.tsx             # Compact bar & expanded review card
+|       |-- CustomSelect.tsx            # Theme-aware dropdown selector
+|       |-- TitleBar.tsx                # Frameless titlebar, search & window controls
+|       |-- FloatingBar.tsx             # Compact Mini Bar with live English dictation
+|       |-- VoiceDictationView.tsx      # Dedicated voice dictation workspace
+|       |-- HistoryView.tsx             # Local conversion & dictation history
+|       |-- OfflineModelsView.tsx       # Offline model manager & hardware tiers
+|       |-- MicrophoneControls.tsx      # Microphone device & gain/test controls
+|       |-- SetupWizard.tsx             # 3-step first-time setup flow
+|       |-- SettingsView.tsx            # General, Voice & Mic, Engine, Shortcuts, Corrections
 |       `-- WinIcons.tsx                # Custom monochrome SVG icon set
 `-- src-tauri/                          # Rust backend (Tauri 2)
     |-- Cargo.toml                      # Crate metadata (akshar / akshar_lib)
-    |-- tauri.conf.json                 # Window configs & NSIS bundle (com.akshar.desktop)
+    |-- tauri.conf.json                 # Window configs, CSP & NSIS bundle (com.akshar.desktop)
     |-- models.json                     # Pinned Hugging Face model manifest + SHA-256
     `-- src/
         |-- main.rs                     # Binary entry point -> akshar_lib::run()
         |-- lib.rs                      # Tauri builder, setup & IPC command handlers
-        |-- settings.rs                 # Task, tone, corrections & store persistence
-        |-- secrets.rs                  # Windows Credential Manager read/write/delete
+        |-- settings.rs                 # Task, hotkey, voice & corrections persistence
+        |-- specs.rs                    # Windows CPU/RAM spec detection & tier recommendation
         |-- migration.rs                # Safe startup migration from legacy app data
-        |-- models.rs                   # Streaming downloader & SHA-256 verifier
-        |-- hotkey.rs                   # Global hotkey listener & floating state sync
+        |-- models.rs                   # HTTPS-only resumable downloader & SHA-256 verifier
+        |-- hotkey.rs                   # Global hotkeys, Mini Bar & continuous VAD loop
         |-- win32.rs                    # Non-activating styles, focus tracking & SendInput
+        |-- voice/
+        |   |-- mod.rs                  # Voice pipeline, model routing & punctuation formatter
+        |   |-- capture.rs              # CPAL microphone audio capture & gain normalization
+        |   |-- dsp.rs                  # Resampling, log-mel DSP, WAV & StreamingVad
+        |   |-- moonshine.rs            # Local ONNX Moonshine Base EN INT8 engine
+        |   `-- whisper.rs              # Local ONNX Whisper Tiny/Base/Small INT8 engine
         `-- provider/
-            |-- mod.rs                  # Router, chunking, fallback & word corrections
-            |-- sarvam.rs               # Sarvam AI /transliterate & /translate client
-            `-- offline_indic.rs        # Local ONNX Runtime Indic-Transliterate engine
+            |-- mod.rs                  # TextProvider trait, chunking & word corrections
+            |-- offline_indic.rs        # Local ONNX Indic-Transliterate & task routing
+            |-- indictrans2.rs          # Local ONNX IndicTrans2 int8 KV-cache decoder
+            |-- indictrans2_text.rs     # Sentence splitting, normalization & detokenization
+            `-- opus_mt.rs              # Lightweight ONNX OPUS-MT EN<->HI translator
 ```
 
 ---
@@ -128,8 +157,8 @@ npm.cmd install
 # Run frontend TypeScript check + production bundle
 npm.cmd run build
 
-# Run Rust backend unit tests
-cargo test --manifest-path src-tauri\Cargo.toml -- --nocapture
+# Run Rust backend unit & offline inference tests
+cargo test --manifest-path src-tauri\Cargo.toml --no-default-features -- --nocapture
 
 # Launch full desktop app in dev mode
 cargo tauri dev
@@ -145,5 +174,4 @@ cargo tauri build
 ```text
 App Data & Settings : %APPDATA%\com.akshar.desktop\settings.json
 Offline Models      : %APPDATA%\com.akshar.desktop\models\<model-id>\
-API Key Storage     : Windows Credential Manager (target service: com.akshar.desktop)
 ```

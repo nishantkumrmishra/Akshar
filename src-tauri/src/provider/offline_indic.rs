@@ -1,24 +1,45 @@
 use crate::models::{is_model_installed_in_dir, load_manifest};
+use crate::provider::indictrans2::{IndicTransEngine, INDICTRANS2_EN_HI_ID, INDICTRANS2_HI_EN_ID};
+use crate::provider::indictrans2_text;
+use crate::provider::opus_mt::{OpusMtEngine, OPUS_MT_EN_HI_ID, OPUS_MT_HI_EN_ID};
 use crate::provider::{
     BoxFuture, ConversionMode, ConvertResponse, ProviderError, ProviderErrorKind, TextProvider,
 };
+use crate::settings::{AppSettings, ConversionTask};
+use crate::specs::detect_system_specs;
+use crate::voice::moonshine::{MoonshineEngine, MOONSHINE_BASE_ID};
+use crate::voice::whisper::{WhisperEngine, WHISPER_BASE_ID, WHISPER_SMALL_ID, WHISPER_TINY_ID};
+use ort::environment::Environment;
 use ort::logging::LogLevel;
 use ort::session::Session;
 use ort::value::Tensor;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use ort::environment::Environment;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter};
 
 pub const INDIC_TRANSLITERATE_ID: &str = "indic-transliterate-onnx";
+pub const OFFLINE_MODEL_STATUS_EVENT: &str = "offline-model-status";
+const IDLE_UNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
+const IDLE_REAPER_INTERVAL: Duration = Duration::from_secs(30);
+
 const DEFAULT_BEAM_SIZE: usize = 4;
 const DEFAULT_LENGTH_PENALTY: f64 = 1.0;
 const WORD_BATCH_LIMIT: usize = 32;
 const MAX_DECODE_STEPS: usize = 192;
 
 static ORT_ENV: OnceLock<Result<Environment, String>> = OnceLock::new();
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfflineModelStatusEvent {
+    pub model_id: String,
+    pub state: String,
+}
 
 #[derive(Debug, Deserialize)]
 struct IndicModelSpec {
@@ -146,7 +167,7 @@ pub struct IndicEngine {
     max_new_tokens: usize,
 }
 
-fn get_ort_env() -> Result<&'static Environment, String> {
+pub fn get_ort_env() -> Result<&'static Environment, String> {
     let res = ORT_ENV.get_or_init(|| {
         ort::init()
             .with_name("Akshar")
@@ -156,6 +177,18 @@ fn get_ort_env() -> Result<&'static Environment, String> {
     match res {
         Ok(env) => Ok(env),
         Err(e) => Err(e.clone()),
+    }
+}
+
+fn emit_model_status_handle(app: Option<&AppHandle>, model_id: &str, state: &str) {
+    if let Some(handle) = app {
+        let _ = handle.emit(
+            OFFLINE_MODEL_STATUS_EVENT,
+            OfflineModelStatusEvent {
+                model_id: model_id.to_string(),
+                state: state.to_string(),
+            },
+        );
     }
 }
 
@@ -613,22 +646,536 @@ pub fn split_text_runs(text: &str) -> Vec<(bool, String)> {
     cleaned
 }
 
+struct CachedIndicEngine {
+    engine: IndicEngine,
+    last_used: Instant,
+}
+
+struct CachedIndicTransEngine {
+    engine: IndicTransEngine,
+    last_used: Instant,
+}
+
+struct CachedOpusMtEngine {
+    engine: OpusMtEngine,
+    last_used: Instant,
+}
+
+pub struct CachedWhisperEngine {
+    pub engine: WhisperEngine,
+    pub last_used: Instant,
+}
+
+pub struct CachedMoonshineEngine {
+    pub engine: MoonshineEngine,
+    pub last_used: Instant,
+}
+
 #[derive(Default, Clone)]
 pub struct OfflineEngineCache {
-    indic: Arc<Mutex<Option<IndicEngine>>>,
+    indic: Arc<Mutex<Option<CachedIndicEngine>>>,
+    indic_hi_en: Arc<Mutex<Option<CachedIndicTransEngine>>>,
+    indic_en_hi: Arc<Mutex<Option<CachedIndicTransEngine>>>,
+    opus_hi_en: Arc<Mutex<Option<CachedOpusMtEngine>>>,
+    opus_en_hi: Arc<Mutex<Option<CachedOpusMtEngine>>>,
+    whisper: Arc<Mutex<Option<(String, CachedWhisperEngine)>>>,
+    moonshine: Arc<Mutex<Option<(String, CachedMoonshineEngine)>>>,
+    reaper_started: Arc<AtomicBool>,
 }
 
 impl OfflineEngineCache {
-    pub fn invalidate_indic(&self) {
-        if let Ok(mut guard) = self.indic.lock() {
-            *guard = None;
+    pub fn whisper_slot(&self) -> &Arc<Mutex<Option<(String, CachedWhisperEngine)>>> {
+        &self.whisper
+    }
+
+    pub fn moonshine_slot(&self) -> &Arc<Mutex<Option<(String, CachedMoonshineEngine)>>> {
+        &self.moonshine
+    }
+
+    pub fn invalidate_model(&self, model_id: &str) {
+        match model_id {
+            INDIC_TRANSLITERATE_ID => {
+                if let Ok(mut guard) = self.indic.lock() {
+                    *guard = None;
+                }
+            }
+            INDICTRANS2_HI_EN_ID => {
+                if let Ok(mut guard) = self.indic_hi_en.lock() {
+                    *guard = None;
+                }
+            }
+            INDICTRANS2_EN_HI_ID => {
+                if let Ok(mut guard) = self.indic_en_hi.lock() {
+                    *guard = None;
+                }
+            }
+            OPUS_MT_HI_EN_ID => {
+                if let Ok(mut guard) = self.opus_hi_en.lock() {
+                    *guard = None;
+                }
+            }
+            OPUS_MT_EN_HI_ID => {
+                if let Ok(mut guard) = self.opus_en_hi.lock() {
+                    *guard = None;
+                }
+            }
+            WHISPER_TINY_ID | WHISPER_BASE_ID | WHISPER_SMALL_ID => {
+                if let Ok(mut guard) = self.whisper.lock() {
+                    if guard.as_ref().map(|(id, _)| id.as_str()) == Some(model_id) {
+                        *guard = None;
+                    }
+                }
+            }
+            MOONSHINE_BASE_ID => {
+                if let Ok(mut guard) = self.moonshine.lock() {
+                    if guard.as_ref().map(|(id, _)| id.as_str()) == Some(model_id) {
+                        *guard = None;
+                    }
+                }
+            }
+            _ => {}
         }
     }
+
+    /// Pre-loads Whisper (and any active post-STT translation/transliteration model) on a
+    /// background thread while the user is speaking so post-stop transcription feels immediate.
+    pub fn prewarm_for_voice(
+        &self,
+        base_dir: PathBuf,
+        voice_model_id: String,
+        secondary_model_ids: Vec<String>,
+        app: Option<AppHandle>,
+    ) {
+        self.start_idle_reaper(app.clone());
+        let cache = self.clone();
+        let _ = std::thread::Builder::new()
+            .name("akshar-voice-prewarm".to_string())
+            .spawn(move || {
+                let Ok(env) = get_ort_env() else {
+                    return;
+                };
+
+                if is_model_installed_at(&base_dir, &voice_model_id) {
+                    if voice_model_id == MOONSHINE_BASE_ID {
+                        if let Ok(mut guard) = cache.moonshine.lock() {
+                            let needs_load = guard
+                                .as_ref()
+                                .map(|(loaded_id, _)| loaded_id.as_str() != voice_model_id)
+                                .unwrap_or(true);
+                            if needs_load {
+                                *guard = None;
+                                emit_model_status_handle(app.as_ref(), &voice_model_id, "loading");
+                                let model_dir = base_dir.join(&voice_model_id);
+                                match MoonshineEngine::load(&model_dir, env) {
+                                    Ok(engine) => {
+                                        *guard = Some((
+                                            voice_model_id.clone(),
+                                            CachedMoonshineEngine {
+                                                engine,
+                                                last_used: Instant::now(),
+                                            },
+                                        ));
+                                        emit_model_status_handle(
+                                            app.as_ref(),
+                                            &voice_model_id,
+                                            "ready",
+                                        );
+                                    }
+                                    Err(_) => {
+                                        emit_model_status_handle(
+                                            app.as_ref(),
+                                            &voice_model_id,
+                                            "unloaded",
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    } else if let Ok(mut guard) = cache.whisper.lock() {
+                        let needs_load = guard
+                            .as_ref()
+                            .map(|(loaded_id, _)| loaded_id.as_str() != voice_model_id)
+                            .unwrap_or(true);
+                        if needs_load {
+                            *guard = None;
+                            emit_model_status_handle(app.as_ref(), &voice_model_id, "loading");
+                            let model_dir = base_dir.join(&voice_model_id);
+                            match WhisperEngine::load(&model_dir, env) {
+                                Ok(engine) => {
+                                    *guard = Some((
+                                        voice_model_id.clone(),
+                                        CachedWhisperEngine {
+                                            engine,
+                                            last_used: Instant::now(),
+                                        },
+                                    ));
+                                    emit_model_status_handle(
+                                        app.as_ref(),
+                                        &voice_model_id,
+                                        "ready",
+                                    );
+                                }
+                                Err(_) => {
+                                    emit_model_status_handle(
+                                        app.as_ref(),
+                                        &voice_model_id,
+                                        "unloaded",
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+
+                for model_id in secondary_model_ids {
+                    if !is_model_installed_at(&base_dir, &model_id) {
+                        continue;
+                    }
+                    let model_dir = base_dir.join(&model_id);
+                    match model_id.as_str() {
+                        INDIC_TRANSLITERATE_ID => {
+                            if let Ok(mut guard) = cache.indic.lock() {
+                                if guard.is_none() {
+                                    emit_model_status_handle(app.as_ref(), &model_id, "loading");
+                                    match IndicEngine::load(&model_dir.join("onnx_model")) {
+                                        Ok(engine) => {
+                                            *guard = Some(CachedIndicEngine {
+                                                engine,
+                                                last_used: Instant::now(),
+                                            });
+                                            emit_model_status_handle(
+                                                app.as_ref(),
+                                                &model_id,
+                                                "ready",
+                                            );
+                                        }
+                                        Err(_) => {
+                                            emit_model_status_handle(
+                                                app.as_ref(),
+                                                &model_id,
+                                                "unloaded",
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        INDICTRANS2_HI_EN_ID => {
+                            if let Ok(mut guard) = cache.indic_hi_en.lock() {
+                                if guard.is_none() {
+                                    emit_model_status_handle(app.as_ref(), &model_id, "loading");
+                                    match IndicTransEngine::load(&model_dir, env) {
+                                        Ok(engine) => {
+                                            *guard = Some(CachedIndicTransEngine {
+                                                engine,
+                                                last_used: Instant::now(),
+                                            });
+                                            emit_model_status_handle(
+                                                app.as_ref(),
+                                                &model_id,
+                                                "ready",
+                                            );
+                                        }
+                                        Err(_) => {
+                                            emit_model_status_handle(
+                                                app.as_ref(),
+                                                &model_id,
+                                                "unloaded",
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        INDICTRANS2_EN_HI_ID => {
+                            if let Ok(mut guard) = cache.indic_en_hi.lock() {
+                                if guard.is_none() {
+                                    emit_model_status_handle(app.as_ref(), &model_id, "loading");
+                                    match IndicTransEngine::load(&model_dir, env) {
+                                        Ok(engine) => {
+                                            *guard = Some(CachedIndicTransEngine {
+                                                engine,
+                                                last_used: Instant::now(),
+                                            });
+                                            emit_model_status_handle(
+                                                app.as_ref(),
+                                                &model_id,
+                                                "ready",
+                                            );
+                                        }
+                                        Err(_) => {
+                                            emit_model_status_handle(
+                                                app.as_ref(),
+                                                &model_id,
+                                                "unloaded",
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        OPUS_MT_HI_EN_ID => {
+                            if let Ok(mut guard) = cache.opus_hi_en.lock() {
+                                if guard.is_none() {
+                                    emit_model_status_handle(app.as_ref(), &model_id, "loading");
+                                    match OpusMtEngine::load(&model_dir, env) {
+                                        Ok(engine) => {
+                                            *guard = Some(CachedOpusMtEngine {
+                                                engine,
+                                                last_used: Instant::now(),
+                                            });
+                                            emit_model_status_handle(
+                                                app.as_ref(),
+                                                &model_id,
+                                                "ready",
+                                            );
+                                        }
+                                        Err(_) => {
+                                            emit_model_status_handle(
+                                                app.as_ref(),
+                                                &model_id,
+                                                "unloaded",
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        OPUS_MT_EN_HI_ID => {
+                            if let Ok(mut guard) = cache.opus_en_hi.lock() {
+                                if guard.is_none() {
+                                    emit_model_status_handle(app.as_ref(), &model_id, "loading");
+                                    match OpusMtEngine::load(&model_dir, env) {
+                                        Ok(engine) => {
+                                            *guard = Some(CachedOpusMtEngine {
+                                                engine,
+                                                last_used: Instant::now(),
+                                            });
+                                            emit_model_status_handle(
+                                                app.as_ref(),
+                                                &model_id,
+                                                "ready",
+                                            );
+                                        }
+                                        Err(_) => {
+                                            emit_model_status_handle(
+                                                app.as_ref(),
+                                                &model_id,
+                                                "unloaded",
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            });
+    }
+
+    pub fn evict_if_idle(&self, max_idle: Duration) -> Vec<String> {
+        let mut unloaded = Vec::new();
+
+        macro_rules! check_slot {
+            ($slot:expr, $id:expr) => {
+                if let Ok(mut guard) = $slot.try_lock() {
+                    if let Some(cached) = guard.as_ref() {
+                        if cached.last_used.elapsed() >= max_idle {
+                            *guard = None;
+                            unloaded.push($id.to_string());
+                        }
+                    }
+                }
+            };
+        }
+
+        check_slot!(self.indic, INDIC_TRANSLITERATE_ID);
+        check_slot!(self.indic_hi_en, INDICTRANS2_HI_EN_ID);
+        check_slot!(self.indic_en_hi, INDICTRANS2_EN_HI_ID);
+        check_slot!(self.opus_hi_en, OPUS_MT_HI_EN_ID);
+        check_slot!(self.opus_en_hi, OPUS_MT_EN_HI_ID);
+
+        if let Ok(mut guard) = self.whisper.try_lock() {
+            if let Some((id, cached)) = guard.as_ref() {
+                if cached.last_used.elapsed() >= max_idle {
+                    let evicted_id = id.clone();
+                    *guard = None;
+                    unloaded.push(evicted_id);
+                }
+            }
+        }
+
+        if let Ok(mut guard) = self.moonshine.try_lock() {
+            if let Some((id, cached)) = guard.as_ref() {
+                if cached.last_used.elapsed() >= max_idle {
+                    let evicted_id = id.clone();
+                    *guard = None;
+                    unloaded.push(evicted_id);
+                }
+            }
+        }
+
+        unloaded
+    }
+
+    pub fn start_idle_reaper(&self, app: Option<AppHandle>) {
+        if self
+            .reaper_started
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return;
+        }
+
+        let cache = self.clone();
+        let _ = std::thread::Builder::new()
+            .name("akshar-idle-unload".to_string())
+            .spawn(move || loop {
+                std::thread::sleep(IDLE_REAPER_INTERVAL);
+                let unloaded = cache.evict_if_idle(IDLE_UNLOAD_TIMEOUT);
+                if let Some(ref handle) = app {
+                    for model_id in unloaded {
+                        let _ = handle.emit(
+                            OFFLINE_MODEL_STATUS_EVENT,
+                            OfflineModelStatusEvent {
+                                model_id,
+                                state: "unloaded".to_string(),
+                            },
+                        );
+                    }
+                }
+            });
+    }
+}
+
+pub fn secondary_models_for_voice_task(base_dir: &Path, settings: &AppSettings) -> Vec<String> {
+    match settings.task {
+        ConversionTask::EnglishToHindi => {
+            vec![resolve_translate_model(base_dir, settings, "en-hi")
+                .0
+                .to_string()]
+        }
+        ConversionTask::HindiToEnglish => {
+            vec![resolve_translate_model(base_dir, settings, "hi-en")
+                .0
+                .to_string()]
+        }
+        ConversionTask::HindiToHinglish => vec![INDIC_TRANSLITERATE_ID.to_string()],
+        ConversionTask::HinglishToEnglish => vec![
+            INDIC_TRANSLITERATE_ID.to_string(),
+            resolve_translate_model(base_dir, settings, "hi-en")
+                .0
+                .to_string(),
+        ],
+        ConversionTask::HinglishToHindi
+        | ConversionTask::EnglishDictate
+        | ConversionTask::EnglishDictateRaw => Vec::new(),
+    }
+}
+
+pub fn is_model_installed_at(base_dir: &Path, model_id: &str) -> bool {
+    let Ok(manifest) = load_manifest() else {
+        return false;
+    };
+    let Some(entry) = manifest.into_iter().find(|m| m.id == model_id) else {
+        return false;
+    };
+    is_model_installed_in_dir(&base_dir.join(model_id), &entry)
+}
+
+pub fn resolve_translate_model(
+    base_dir: &Path,
+    settings: &AppSettings,
+    direction: &str,
+) -> (&'static str, bool) {
+    let (opus_id, it2_id, explicit) = if direction == "en-hi" {
+        (
+            OPUS_MT_EN_HI_ID,
+            INDICTRANS2_EN_HI_ID,
+            settings.selected_en_hi_model.as_deref(),
+        )
+    } else {
+        (
+            OPUS_MT_HI_EN_ID,
+            INDICTRANS2_HI_EN_ID,
+            settings.selected_hi_en_model.as_deref(),
+        )
+    };
+
+    if let Some(sel) = explicit {
+        if sel == opus_id {
+            return (opus_id, is_model_installed_at(base_dir, opus_id));
+        }
+        if sel == it2_id {
+            return (it2_id, is_model_installed_at(base_dir, it2_id));
+        }
+    }
+
+    let opus_ok = is_model_installed_at(base_dir, opus_id);
+    let it2_ok = is_model_installed_at(base_dir, it2_id);
+    let prefer_it2 = detect_system_specs().tier == "high";
+
+    if opus_ok && it2_ok {
+        let chosen = if prefer_it2 { it2_id } else { opus_id };
+        (chosen, true)
+    } else if opus_ok {
+        (opus_id, true)
+    } else if it2_ok {
+        (it2_id, true)
+    } else {
+        let chosen = if prefer_it2 { it2_id } else { opus_id };
+        (chosen, false)
+    }
+}
+
+pub fn resolve_voice_model(base_dir: &Path, settings: &AppSettings) -> (&'static str, bool) {
+    let selected_id = settings
+        .selected_voice_model
+        .as_deref()
+        .and_then(|sel| match sel {
+            WHISPER_TINY_ID => Some(WHISPER_TINY_ID),
+            WHISPER_BASE_ID => Some(WHISPER_BASE_ID),
+            WHISPER_SMALL_ID => Some(WHISPER_SMALL_ID),
+            _ => None,
+        });
+    if let Some(id) = selected_id {
+        if is_model_installed_at(base_dir, id) {
+            return (id, true);
+        }
+    }
+
+    let specs = detect_system_specs();
+    let preferred: [&'static str; 3] = match specs.tier.as_str() {
+        "low" => [WHISPER_TINY_ID, WHISPER_BASE_ID, WHISPER_SMALL_ID],
+        "mid" => [WHISPER_BASE_ID, WHISPER_TINY_ID, WHISPER_SMALL_ID],
+        _ => [WHISPER_SMALL_ID, WHISPER_BASE_ID, WHISPER_TINY_ID],
+    };
+
+    for &id in &preferred {
+        if is_model_installed_at(base_dir, id) {
+            return (id, true);
+        }
+    }
+
+    (selected_id.unwrap_or(preferred[0]), false)
+}
+
+pub fn resolve_fast_english_voice_model(base_dir: &Path, settings: &AppSettings) -> (&'static str, bool) {
+    if is_model_installed_at(base_dir, MOONSHINE_BASE_ID) {
+        return (MOONSHINE_BASE_ID, true);
+    }
+    let (whisper_id, whisper_ok) = resolve_voice_model(base_dir, settings);
+    if whisper_ok {
+        return (whisper_id, true);
+    }
+    (MOONSHINE_BASE_ID, false)
 }
 
 pub struct OfflineIndicProvider {
     models_base_dir: PathBuf,
     cache: OfflineEngineCache,
+    app: Option<AppHandle>,
 }
 
 impl OfflineIndicProvider {
@@ -636,29 +1183,283 @@ impl OfflineIndicProvider {
         Self {
             models_base_dir,
             cache,
+            app: None,
         }
     }
 
-    pub fn is_transliterate_installed(&self) -> bool {
-        let Ok(manifest) = load_manifest() else {
-            return false;
-        };
-        let Some(entry) = manifest
-            .into_iter()
-            .find(|m| m.id == INDIC_TRANSLITERATE_ID)
-        else {
-            return false;
-        };
-        is_model_installed_in_dir(&self.models_base_dir.join(INDIC_TRANSLITERATE_ID), &entry)
+    pub fn with_app(mut self, app: Option<AppHandle>) -> Self {
+        self.app = app;
+        self
     }
 
-    fn any_model_installed(&self) -> bool {
-        let Ok(manifest) = load_manifest() else {
-            return false;
+    pub fn is_model_installed(&self, model_id: &str) -> bool {
+        is_model_installed_at(&self.models_base_dir, model_id)
+    }
+
+    pub fn is_transliterate_installed(&self) -> bool {
+        self.is_model_installed(INDIC_TRANSLITERATE_ID)
+    }
+
+    pub fn model_display_name(model_id: &str) -> &'static str {
+        match model_id {
+            INDIC_TRANSLITERATE_ID => "Indic-Transliterate",
+            INDICTRANS2_HI_EN_ID => "IndicTrans2 HI → EN",
+            INDICTRANS2_EN_HI_ID => "IndicTrans2 EN → HI",
+            OPUS_MT_HI_EN_ID => "OPUS-MT HI → EN",
+            OPUS_MT_EN_HI_ID => "OPUS-MT EN → HI",
+            WHISPER_TINY_ID => "Whisper Tiny INT8",
+            WHISPER_BASE_ID => "Whisper Base INT8",
+            WHISPER_SMALL_ID => "Whisper Small INT8",
+            MOONSHINE_BASE_ID => "Moonshine Base EN INT8",
+            _ => "Offline Model",
+        }
+    }
+
+    fn emit_model_status(&self, model_id: &str, state: &str) {
+        emit_model_status_handle(self.app.as_ref(), model_id, state);
+    }
+
+    fn transliterate_sync(
+        &self,
+        text: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<ConvertResponse, ProviderError> {
+        if !self.is_transliterate_installed() {
+            return Err(ProviderError::new(
+                ProviderErrorKind::ModelNotInstalled,
+                format!(
+                    "Missing offline model: {}. Download it to use offline transliteration.",
+                    Self::model_display_name(INDIC_TRANSLITERATE_ID)
+                ),
+            ));
+        }
+
+        self.cache.start_idle_reaper(self.app.clone());
+        let direction = format!("{}-{}", lang_short_code(from), lang_short_code(to));
+        let onnx_dir = self
+            .models_base_dir
+            .join(INDIC_TRANSLITERATE_ID)
+            .join("onnx_model");
+
+        let mut guard = self.cache.indic.lock().map_err(|_| {
+            ProviderError::new(
+                ProviderErrorKind::Unsupported,
+                "Offline engine lock poisoned.",
+            )
+        })?;
+
+        if guard.is_none() {
+            self.emit_model_status(INDIC_TRANSLITERATE_ID, "loading");
+            match IndicEngine::load(&onnx_dir) {
+                Ok(engine) => {
+                    *guard = Some(CachedIndicEngine {
+                        engine,
+                        last_used: Instant::now(),
+                    });
+                    self.emit_model_status(INDIC_TRANSLITERATE_ID, "ready");
+                }
+                Err(e) => {
+                    self.emit_model_status(INDIC_TRANSLITERATE_ID, "unloaded");
+                    return Err(ProviderError::new(ProviderErrorKind::Unsupported, e));
+                }
+            }
+        }
+
+        let cached = guard.as_mut().expect("engine initialized above");
+        cached.last_used = Instant::now();
+        let output = cached
+            .engine
+            .transliterate(text, &direction)
+            .map_err(|e| ProviderError::new(ProviderErrorKind::Unsupported, e))?;
+        cached.last_used = Instant::now();
+
+        Ok(ConvertResponse {
+            output,
+            provider_used: "offline-indic-transliterate".to_string(),
+            chunk_count: 1,
+            intermediate_hindi: None,
+            contains_url_or_email: false,
+        })
+    }
+
+    fn translate_with_model_sync(
+        &self,
+        text: &str,
+        direction: &str,
+        model_id: &str,
+    ) -> Result<ConvertResponse, ProviderError> {
+        let dir_label = if direction == "en-hi" {
+            "English → Hindi"
+        } else {
+            "Hindi → English"
         };
-        manifest
-            .into_iter()
-            .any(|m| is_model_installed_in_dir(&self.models_base_dir.join(&m.id), &m))
+
+        if !self.is_model_installed(model_id) {
+            return Err(ProviderError::new(
+                ProviderErrorKind::ModelNotInstalled,
+                format!(
+                    "Missing offline model: {}. Download it to use offline {dir_label} translation.",
+                    Self::model_display_name(model_id)
+                ),
+            ));
+        }
+
+        self.cache.start_idle_reaper(self.app.clone());
+        let model_dir = self.models_base_dir.join(model_id);
+        let env =
+            get_ort_env().map_err(|e| ProviderError::new(ProviderErrorKind::Unsupported, e))?;
+
+        let (raw_output, chunk_count, provider_used) = match model_id {
+            INDICTRANS2_HI_EN_ID => {
+                let mut guard = self.cache.indic_hi_en.lock().map_err(|_| {
+                    ProviderError::new(
+                        ProviderErrorKind::Unsupported,
+                        "Offline translation engine lock poisoned.",
+                    )
+                })?;
+                if guard.is_none() {
+                    self.emit_model_status(INDICTRANS2_HI_EN_ID, "loading");
+                    match IndicTransEngine::load(&model_dir, env) {
+                        Ok(engine) => {
+                            *guard = Some(CachedIndicTransEngine {
+                                engine,
+                                last_used: Instant::now(),
+                            });
+                            self.emit_model_status(INDICTRANS2_HI_EN_ID, "ready");
+                        }
+                        Err(e) => {
+                            self.emit_model_status(INDICTRANS2_HI_EN_ID, "unloaded");
+                            return Err(ProviderError::new(ProviderErrorKind::Unsupported, e));
+                        }
+                    }
+                }
+                let cached = guard.as_mut().expect("engine initialized");
+                cached.last_used = Instant::now();
+                let (out, chunks) = cached
+                    .engine
+                    .translate(text, "hin_Deva", "eng_Latn")
+                    .map_err(|e| ProviderError::new(ProviderErrorKind::Unsupported, e))?;
+                cached.last_used = Instant::now();
+                (out, chunks, "offline-indictrans2")
+            }
+            INDICTRANS2_EN_HI_ID => {
+                let mut guard = self.cache.indic_en_hi.lock().map_err(|_| {
+                    ProviderError::new(
+                        ProviderErrorKind::Unsupported,
+                        "Offline translation engine lock poisoned.",
+                    )
+                })?;
+                if guard.is_none() {
+                    self.emit_model_status(INDICTRANS2_EN_HI_ID, "loading");
+                    match IndicTransEngine::load(&model_dir, env) {
+                        Ok(engine) => {
+                            *guard = Some(CachedIndicTransEngine {
+                                engine,
+                                last_used: Instant::now(),
+                            });
+                            self.emit_model_status(INDICTRANS2_EN_HI_ID, "ready");
+                        }
+                        Err(e) => {
+                            self.emit_model_status(INDICTRANS2_EN_HI_ID, "unloaded");
+                            return Err(ProviderError::new(ProviderErrorKind::Unsupported, e));
+                        }
+                    }
+                }
+                let cached = guard.as_mut().expect("engine initialized");
+                cached.last_used = Instant::now();
+                let (out, chunks) = cached
+                    .engine
+                    .translate(text, "eng_Latn", "hin_Deva")
+                    .map_err(|e| ProviderError::new(ProviderErrorKind::Unsupported, e))?;
+                cached.last_used = Instant::now();
+                (out, chunks, "offline-indictrans2")
+            }
+            OPUS_MT_HI_EN_ID => {
+                let mut guard = self.cache.opus_hi_en.lock().map_err(|_| {
+                    ProviderError::new(
+                        ProviderErrorKind::Unsupported,
+                        "Offline OPUS-MT HI->EN engine lock poisoned.",
+                    )
+                })?;
+                if guard.is_none() {
+                    self.emit_model_status(OPUS_MT_HI_EN_ID, "loading");
+                    match OpusMtEngine::load(&model_dir, env) {
+                        Ok(engine) => {
+                            *guard = Some(CachedOpusMtEngine {
+                                engine,
+                                last_used: Instant::now(),
+                            });
+                            self.emit_model_status(OPUS_MT_HI_EN_ID, "ready");
+                        }
+                        Err(e) => {
+                            self.emit_model_status(OPUS_MT_HI_EN_ID, "unloaded");
+                            return Err(ProviderError::new(ProviderErrorKind::Unsupported, e));
+                        }
+                    }
+                }
+                let cached = guard.as_mut().expect("engine initialized");
+                cached.last_used = Instant::now();
+                let (out, chunks) = cached
+                    .engine
+                    .translate(text)
+                    .map_err(|e| ProviderError::new(ProviderErrorKind::Unsupported, e))?;
+                cached.last_used = Instant::now();
+                (out, chunks, "offline-opus-mt")
+            }
+            OPUS_MT_EN_HI_ID => {
+                let mut guard = self.cache.opus_en_hi.lock().map_err(|_| {
+                    ProviderError::new(
+                        ProviderErrorKind::Unsupported,
+                        "Offline OPUS-MT EN->HI engine lock poisoned.",
+                    )
+                })?;
+                if guard.is_none() {
+                    self.emit_model_status(OPUS_MT_EN_HI_ID, "loading");
+                    match OpusMtEngine::load(&model_dir, env) {
+                        Ok(engine) => {
+                            *guard = Some(CachedOpusMtEngine {
+                                engine,
+                                last_used: Instant::now(),
+                            });
+                            self.emit_model_status(OPUS_MT_EN_HI_ID, "ready");
+                        }
+                        Err(e) => {
+                            self.emit_model_status(OPUS_MT_EN_HI_ID, "unloaded");
+                            return Err(ProviderError::new(ProviderErrorKind::Unsupported, e));
+                        }
+                    }
+                }
+                let cached = guard.as_mut().expect("engine initialized");
+                cached.last_used = Instant::now();
+                let (out, chunks) = cached
+                    .engine
+                    .translate(text)
+                    .map_err(|e| ProviderError::new(ProviderErrorKind::Unsupported, e))?;
+                cached.last_used = Instant::now();
+                (out, chunks, "offline-opus-mt")
+            }
+            other => {
+                return Err(ProviderError::new(
+                    ProviderErrorKind::Unsupported,
+                    format!("Unsupported translation model: {other}"),
+                ));
+            }
+        };
+
+        let output = if direction == "en-hi" {
+            indictrans2_text::postprocess_en_hi_greetings(text, &raw_output)
+        } else {
+            raw_output
+        };
+
+        Ok(ConvertResponse {
+            output,
+            provider_used: provider_used.to_string(),
+            chunk_count: chunk_count.max(1),
+            intermediate_hindi: None,
+            contains_url_or_email: indictrans2_text::contains_url_or_email(text),
+        })
     }
 
     fn convert_sync(
@@ -670,58 +1471,49 @@ impl OfflineIndicProvider {
     ) -> Result<ConvertResponse, ProviderError> {
         match mode {
             ConversionMode::Translate => {
-                if !self.any_model_installed() {
+                let defaults = AppSettings::default();
+                let direction = if from == "hi-IN" && to == "en-IN" {
+                    "hi-en"
+                } else if from == "en-IN" && to == "hi-IN" {
+                    "en-hi"
+                } else {
                     return Err(ProviderError::new(
-                        ProviderErrorKind::ModelNotInstalled,
-                        "Download a model in Settings → Offline Models.",
-                    ));
-                }
-                Err(ProviderError::new(
-                    ProviderErrorKind::NotImplemented,
-                    "Offline translation (OPUS-MT) is not implemented yet. Switch to Transliterate or Online mode.",
-                ))
-            }
-            ConversionMode::Transliterate => {
-                if !self.is_transliterate_installed() {
-                    return Err(ProviderError::new(
-                        ProviderErrorKind::ModelNotInstalled,
-                        "Download a model in Settings → Offline Models.",
-                    ));
-                }
-
-                let direction = format!("{}-{}", lang_short_code(from), lang_short_code(to));
-                let onnx_dir = self
-                    .models_base_dir
-                    .join(INDIC_TRANSLITERATE_ID)
-                    .join("onnx_model");
-
-                let mut guard = self.cache.indic.lock().map_err(|_| {
-                    ProviderError::new(
                         ProviderErrorKind::Unsupported,
-                        "Offline engine lock poisoned.",
-                    )
-                })?;
-
-                if guard.is_none() {
-                    let engine = IndicEngine::load(&onnx_dir)
-                        .map_err(|e| ProviderError::new(ProviderErrorKind::Unsupported, e))?;
-                    *guard = Some(engine);
-                }
-
-                let engine = guard.as_mut().expect("engine initialized above");
-                let output = engine
-                    .transliterate(text, &direction)
-                    .map_err(|e| ProviderError::new(ProviderErrorKind::Unsupported, e))?;
-
-                Ok(ConvertResponse {
-                    output,
-                    provider_used: "offline-indic-transliterate".to_string(),
-                    chunk_count: 1,
-                    used_fallback: false,
-                    intermediate_hindi: None,
-                })
+                        format!("Unsupported offline translation pair: {from} -> {to}"),
+                    ));
+                };
+                let (model_id, _) =
+                    resolve_translate_model(&self.models_base_dir, &defaults, direction);
+                self.translate_with_model_sync(text, direction, model_id)
             }
+            ConversionMode::Transliterate => self.transliterate_sync(text, from, to),
         }
+    }
+
+    pub async fn translate_with_settings(
+        &self,
+        text: &str,
+        direction: &str,
+        settings: &AppSettings,
+    ) -> Result<ConvertResponse, ProviderError> {
+        let (model_id, _) = resolve_translate_model(&self.models_base_dir, settings, direction);
+        let base_dir = self.models_base_dir.clone();
+        let cache = self.cache.clone();
+        let app = self.app.clone();
+        let text_owned = text.to_string();
+        let dir_owned = direction.to_string();
+        let model_owned = model_id.to_string();
+        tauri::async_runtime::spawn_blocking(move || {
+            let provider = OfflineIndicProvider::new(base_dir, cache).with_app(app);
+            provider.translate_with_model_sync(&text_owned, &dir_owned, &model_owned)
+        })
+        .await
+        .map_err(|e| {
+            ProviderError::new(
+                ProviderErrorKind::Unsupported,
+                format!("Offline translation task failed: {e}"),
+            )
+        })?
     }
 }
 
@@ -739,12 +1531,13 @@ impl TextProvider for OfflineIndicProvider {
     ) -> BoxFuture<'a, Result<ConvertResponse, ProviderError>> {
         let base_dir = self.models_base_dir.clone();
         let cache = self.cache.clone();
+        let app = self.app.clone();
         let text_owned = text.to_string();
         let from_owned = from.to_string();
         let to_owned = to.to_string();
         Box::pin(async move {
             tauri::async_runtime::spawn_blocking(move || {
-                let provider = OfflineIndicProvider::new(base_dir, cache);
+                let provider = OfflineIndicProvider::new(base_dir, cache).with_app(app);
                 provider.convert_sync(&text_owned, &from_owned, &to_owned, mode)
             })
             .await
@@ -761,27 +1554,6 @@ impl TextProvider for OfflineIndicProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn installed_indic_dir() -> PathBuf {
-        let app_data = std::env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .expect("APPDATA env var should exist on Windows");
-        let dir = app_data
-            .join("com.akshar.desktop")
-            .join("models")
-            .join(INDIC_TRANSLITERATE_ID);
-        let manifest = load_manifest().unwrap();
-        let entry = manifest
-            .into_iter()
-            .find(|m| m.id == INDIC_TRANSLITERATE_ID)
-            .unwrap();
-        assert!(
-            is_model_installed_in_dir(&dir, &entry),
-            "Indic-Transliterate must be downloaded at {} to run offline inference tests",
-            dir.display()
-        );
-        dir.join("onnx_model")
-    }
 
     #[test]
     fn split_text_runs_preserves_devanagari_virama_and_punctuation() {
@@ -804,16 +1576,40 @@ mod tests {
         let err = provider
             .convert_sync("kaise ho", "en-IN", "hi-IN", ConversionMode::Transliterate)
             .unwrap_err();
-        assert_eq!(
-            err.message,
-            "Download a model in Settings → Offline Models."
-        );
+        assert!(err.message.contains("Indic-Transliterate"));
+
+        let err_hi_en = provider
+            .translate_with_model_sync("नमस्ते", "hi-en", INDICTRANS2_HI_EN_ID)
+            .unwrap_err();
+        assert!(err_hi_en.message.contains("IndicTrans2 HI → EN"));
+
+        let err_en_hi = provider
+            .translate_with_model_sync("hello", "en-hi", OPUS_MT_EN_HI_ID)
+            .unwrap_err();
+        assert!(err_en_hi.message.contains("OPUS-MT EN → HI"));
+
         let _ = fs::remove_dir_all(&temp_empty);
     }
 
     #[test]
     fn indic_transliterate_hinglish_and_reverse_samples() {
-        let onnx_dir = installed_indic_dir();
+        let Some(app_data) = std::env::var_os("APPDATA").map(PathBuf::from) else {
+            return;
+        };
+        let dir = app_data
+            .join("com.akshar.desktop")
+            .join("models")
+            .join(INDIC_TRANSLITERATE_ID);
+        let manifest = load_manifest().unwrap();
+        let entry = manifest
+            .into_iter()
+            .find(|m| m.id == INDIC_TRANSLITERATE_ID)
+            .unwrap();
+        if !is_model_installed_in_dir(&dir, &entry) {
+            println!("SKIP indic_transliterate test: model not installed locally");
+            return;
+        }
+        let onnx_dir = dir.join("onnx_model");
         let mut engine = IndicEngine::load(&onnx_dir).expect("IndicEngine should load ONNX");
 
         let samples = [

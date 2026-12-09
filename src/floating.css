@@ -1,0 +1,211 @@
+/* Compact Floating Mini Bar styles */
+.floating-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.floating-shell.is-menu-up {
+  justify-content: flex-end;
+}
+
+.floating-shell.is-menu-down {
+  justify-content: flex-start;
+}
+
+.floating-bar-card {
+  width: 100%;
+  height: 52px;
+  min-height: 52px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--surface);
+  color: var(--on-surface);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--r-shell);
+  box-shadow: var(--shadow-sm);
+}
+
+/* 3-line synchronized equalizer */
+.floating-voice-wave {
+  width: 20px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.floating-wave-bar {
+  width: 2.5px;
+  border-radius: var(--r-pill);
+  background: var(--on-surface-variant);
+  opacity: 0.6;
+  transition:
+    height 65ms ease-out,
+    background-color 150ms ease,
+    opacity 150ms ease;
+}
+
+.floating-voice-wave.status-idle .floating-wave-bar:nth-child(1) {
+  height: 6px;
+}
+
+.floating-voice-wave.status-idle .floating-wave-bar:nth-child(2) {
+  height: 11px;
+}
+
+.floating-voice-wave.status-idle .floating-wave-bar:nth-child(3) {
+  height: 6px;
+}
+
+.floating-voice-wave.status-listening .floating-wave-bar {
+  background: var(--primary-container);
+  opacity: 1;
+}
+
+html[data-theme="dark"] .floating-voice-wave.status-listening .floating-wave-bar {
+  background: var(--primary);
+}
+
+@keyframes floatingWaveWorking {
+  0%,
+  100% {
+    height: 6px;
+    opacity: 0.55;
+  }
+  50% {
+    height: 16px;
+    opacity: 1;
+  }
+}
+
+.floating-voice-wave.status-working .floating-wave-bar {
+  background: var(--warn-text);
+  opacity: 1;
+  animation: floatingWaveWorking 0.78s ease-in-out infinite;
+}
+
+.floating-voice-wave.status-working .floating-wave-bar:nth-child(2) {
+  animation-delay: 140ms;
+}
+
+.floating-voice-wave.status-working .floating-wave-bar:nth-child(3) {
+  animation-delay: 280ms;
+}
+
+/* Output mode selector directly on mini bar */
+.floating-bar-select {
+  flex: 1;
+  min-width: 148px;
+  max-width: 196px;
+}
+
+.floating-bar-select .custom-select-trigger {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  min-width: 0;
+  width: 100%;
+  box-shadow: none;
+}
+
+.floating-bar-select.is-disabled .custom-select-trigger {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.floating-bar-select .custom-select-menu {
+  z-index: 95;
+  min-width: 224px;
+  max-height: 248px;
+}
+
+.floating-bar-select .custom-select-menu.is-menu-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.floating-bar-select .custom-select-option {
+  padding: 6px 9px;
+  font-size: 12px;
+}
+
+/* Dictate / Stop button */
+.floating-mic-btn {
+  height: 28px;
+  padding: 0 10px;
+  gap: 5px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--on-surface);
+  flex-shrink: 0;
+  transition:
+    background-color var(--t-fast),
+    border-color var(--t-fast),
+    color var(--t-fast);
+}
+
+.floating-mic-btn:hover:not(:disabled) {
+  border-color: var(--primary-container);
+  color: var(--primary);
+}
+
+.floating-mic-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.floating-mic-btn.is-listening {
+  background: var(--err-bg);
+  border-color: var(--err-border);
+  color: var(--err-fg);
+}
+
+.floating-mic-btn.is-listening:hover:not(:disabled) {
+  border-color: var(--err-fg);
+  color: var(--err-fg);
+}
+
+.floating-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.floating-icon-btn {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+.floating-err-btn {
+  border-color: var(--err-border);
+  background: var(--err-bg);
+  color: var(--err-fg);
+}
+
+.floating-err-btn:hover:not(:disabled) {
+  border-color: var(--err-fg);
+  background: var(--err-bg);
+  color: var(--err-fg);
+}
+
+.floating-close-btn:hover:not(:disabled) {
+  background: var(--err-bg);
+  border-color: var(--err-border);
+  color: var(--err-fg);
+}

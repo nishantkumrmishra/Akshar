@@ -4,6 +4,8 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import App from "./App";
 import FloatingBar from "./components/FloatingBar";
 import "./App.css";
+import "./setup.css";
+import "./floating.css";
 
 function isFloatingWindow(): boolean {
   const params = new URLSearchParams(window.location.search);
