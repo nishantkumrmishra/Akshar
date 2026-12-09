@@ -1,0 +1,149 @@
+[
+  {
+    "id": "indic-transliterate-onnx",
+    "name": "Indic-Transliterate (EN ↔ HI + 4 Indic, ONNX)",
+    "task": "transliterate",
+    "languages": ["en-IN", "hi-IN"],
+    "sizeBytes": 12799214,
+    "sizeLabel": "12.8 MB",
+    "license": "Apache-2.0",
+    "repo": "harshitv804/Indic-Transliterate",
+    "revision": "68485c072f25dff0ebe65cf295d1dfaf6de46f2f",
+    "files": [
+      {
+        "path": "onnx_model/config.json",
+        "url": "https://huggingface.co/harshitv804/Indic-Transliterate/resolve/68485c072f25dff0ebe65cf295d1dfaf6de46f2f/onnx_model/config.json",
+        "sizeBytes": 685,
+        "sha256": "a390ffc51afc2350950a012429593b77d1f764aeef20a51d13242a69bd9d332a"
+      },
+      {
+        "path": "onnx_model/tokenizer.json",
+        "url": "https://huggingface.co/harshitv804/Indic-Transliterate/resolve/68485c072f25dff0ebe65cf295d1dfaf6de46f2f/onnx_model/tokenizer.json",
+        "sizeBytes": 9427,
+        "sha256": "5d147902cc13bb1915feaf004dbdfe65325135f5f4fa3a6ca923919934924cd1"
+      },
+      {
+        "path": "onnx_model/encoder.onnx",
+        "url": "https://huggingface.co/harshitv804/Indic-Transliterate/resolve/68485c072f25dff0ebe65cf295d1dfaf6de46f2f/onnx_model/encoder.onnx",
+        "sizeBytes": 5264999,
+        "sha256": "bec59ddaa02ab80c0093944bb0eca666236e049883878d8295cf60251f580462"
+      },
+      {
+        "path": "onnx_model/decoder.onnx",
+        "url": "https://huggingface.co/harshitv804/Indic-Transliterate/resolve/68485c072f25dff0ebe65cf295d1dfaf6de46f2f/onnx_model/decoder.onnx",
+        "sizeBytes": 7524103,
+        "sha256": "abe57a09e6b52d45dd312e8f3ba5b1f7320e5aba7e4c491fec7c7f89f30309c9"
+      }
+    ]
+  },
+  {
+    "id": "opus-mt-en-hi-onnx",
+    "name": "OPUS-MT English → Hindi (Quantized ONNX)",
+    "task": "translate",
+    "languages": ["en-IN", "hi-IN"],
+    "sizeBytes": 116657716,
+    "sizeLabel": "116.7 MB",
+    "license": "Apache-2.0 (base: Helsinki-NLP; upstream CC-BY-4.0)",
+    "repo": "Xenova/opus-mt-en-hi",
+    "revision": "7aad72006a1588a9c3485ed6203aed99eebbc872",
+    "files": [
+      {
+        "path": "config.json",
+        "url": "https://huggingface.co/Xenova/opus-mt-en-hi/resolve/7aad72006a1588a9c3485ed6203aed99eebbc872/config.json",
+        "sizeBytes": 1389,
+        "sha256": "2f7015bbf571018afd1a365d1ade99a648bc89edf3146be93ec0e23cbffd6302"
+      },
+      {
+        "path": "generation_config.json",
+        "url": "https://huggingface.co/Xenova/opus-mt-en-hi/resolve/7aad72006a1588a9c3485ed6203aed99eebbc872/generation_config.json",
+        "sizeBytes": 293,
+        "sha256": "d5ed4557b625766a952b6840deb40ec48fb7fb7e3a26014fa5f677e78bed0404"
+      },
+      {
+        "path": "tokenizer_config.json",
+        "url": "https://huggingface.co/Xenova/opus-mt-en-hi/resolve/7aad72006a1588a9c3485ed6203aed99eebbc872/tokenizer_config.json",
+        "sizeBytes": 282,
+        "sha256": "afb1524d71a7f14b031f41bd0e72c994b48a447c95ac565aba3fdb1f2707ebfe"
+      },
+      {
+        "path": "special_tokens_map.json",
+        "url": "https://huggingface.co/Xenova/opus-mt-en-hi/resolve/7aad72006a1588a9c3485ed6203aed99eebbc872/special_tokens_map.json",
+        "sizeBytes": 74,
+        "sha256": "5e4d1f5e759d74cb1c2fe1d165cfc62b5237aa904de759380cd6f43042eec723"
+      },
+      {
+        "path": "tokenizer.json",
+        "url": "https://huggingface.co/Xenova/opus-mt-en-hi/resolve/7aad72006a1588a9c3485ed6203aed99eebbc872/tokenizer.json",
+        "sizeBytes": 6679560,
+        "sha256": "f493d2d245a353cf9cb3d7f92ef60fd8d65f88efc91d73a1e22ee0f714a68928"
+      },
+      {
+        "path": "onnx/encoder_model_quantized.onnx",
+        "url": "https://huggingface.co/Xenova/opus-mt-en-hi/resolve/7aad72006a1588a9c3485ed6203aed99eebbc872/onnx/encoder_model_quantized.onnx",
+        "sizeBytes": 51337630,
+        "sha256": "3045cd6eaf06db96cff853204d6f0ffeb0c5af238a4f5a87a19fcaa94f7493c4"
+      },
+      {
+        "path": "onnx/decoder_model_merged_quantized.onnx",
+        "url": "https://huggingface.co/Xenova/opus-mt-en-hi/resolve/7aad72006a1588a9c3485ed6203aed99eebbc872/onnx/decoder_model_merged_quantized.onnx",
+        "sizeBytes": 58638488,
+        "sha256": "8baba43a14b15ca4543d30ab36e7d34f2e516fb9af7e0b83b77a5e6a6f66d198"
+      }
+    ]
+  },
+  {
+    "id": "opus-mt-hi-en-onnx",
+    "name": "OPUS-MT Hindi → English (Quantized ONNX)",
+    "task": "translate",
+    "languages": ["hi-IN", "en-IN"],
+    "sizeBytes": 115710250,
+    "sizeLabel": "115.7 MB",
+    "license": "Apache-2.0 (base: Helsinki-NLP; upstream CC-BY-4.0)",
+    "repo": "Xenova/opus-mt-hi-en",
+    "revision": "99853100ed9d932987a6816e8cf7b1b6742a6116",
+    "files": [
+      {
+        "path": "config.json",
+        "url": "https://huggingface.co/Xenova/opus-mt-hi-en/resolve/99853100ed9d932987a6816e8cf7b1b6742a6116/config.json",
+        "sizeBytes": 1376,
+        "sha256": "871af963159a6d00721312fc21782633a389461b6dab23c76cd7c0e68236764d"
+      },
+      {
+        "path": "generation_config.json",
+        "url": "https://huggingface.co/Xenova/opus-mt-hi-en/resolve/99853100ed9d932987a6816e8cf7b1b6742a6116/generation_config.json",
+        "sizeBytes": 293,
+        "sha256": "be22547557d41d19e39168d15ff37b0ed4accc2c2875f9ab7172df10ac558b95"
+      },
+      {
+        "path": "tokenizer_config.json",
+        "url": "https://huggingface.co/Xenova/opus-mt-hi-en/resolve/99853100ed9d932987a6816e8cf7b1b6742a6116/tokenizer_config.json",
+        "sizeBytes": 280,
+        "sha256": "c70075dfbc0b9811f62f81f6220eeb7b9733d263018087bf4ddee9d92eb2e14f"
+      },
+      {
+        "path": "special_tokens_map.json",
+        "url": "https://huggingface.co/Xenova/opus-mt-hi-en/resolve/99853100ed9d932987a6816e8cf7b1b6742a6116/special_tokens_map.json",
+        "sizeBytes": 74,
+        "sha256": "5e4d1f5e759d74cb1c2fe1d165cfc62b5237aa904de759380cd6f43042eec723"
+      },
+      {
+        "path": "tokenizer.json",
+        "url": "https://huggingface.co/Xenova/opus-mt-hi-en/resolve/99853100ed9d932987a6816e8cf7b1b6742a6116/tokenizer.json",
+        "sizeBytes": 6578153,
+        "sha256": "bcf130f7fd0c371040618d74b6f19cf252d73c6734443676016302e4b94d78bb"
+      },
+      {
+        "path": "onnx/encoder_model_quantized.onnx",
+        "url": "https://huggingface.co/Xenova/opus-mt-hi-en/resolve/99853100ed9d932987a6816e8cf7b1b6742a6116/onnx/encoder_model_quantized.onnx",
+        "sizeBytes": 50916254,
+        "sha256": "dc5a1b084a83019bbb9798809dea5f2d16cc30a9a257238ec93120b3c2892ebf"
+      },
+      {
+        "path": "onnx/decoder_model_merged_quantized.onnx",
+        "url": "https://huggingface.co/Xenova/opus-mt-hi-en/resolve/99853100ed9d932987a6816e8cf7b1b6742a6116/onnx/decoder_model_merged_quantized.onnx",
+        "sizeBytes": 58213820,
+        "sha256": "52655659006c8ce742cc761282d49b3be4e73bfbf080f1b6a546aa96170d5813"
+      }
+    ]
+  }
+]
