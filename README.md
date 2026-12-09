@@ -11,7 +11,20 @@ English / Hinglish <-> Hindi Offline Desktop Utility — v0.1.0 (First public be
 **Akshar** is a lightweight Windows desktop application built with Tauri 2 (Rust) and React + TypeScript for fast, completely offline English, Hinglish, and Hindi transliteration, translation, and voice dictation on-device via ONNX Runtime. The internet is used only when you choose to download local models in the Model Manager or Setup Wizard.
 
 > Architecture and end-to-end data flows are documented in [docs/process.md](docs/process.md).  
-> Third-party offline model licenses and pinned Hugging Face commits are listed in [LICENSES.md](LICENSES.md).
+> Release changes are tracked in [CHANGELOG.md](CHANGELOG.md), and third-party model licenses are in [LICENSES.md](LICENSES.md).
+
+---
+
+## Download (v0.1.0 — First public beta)
+
+[![Download Akshar for Windows (x64)](https://img.shields.io/badge/Download_for_Windows-v0.1.0_Beta-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/nishantkumrmishra/Akshar/releases/latest/download/Akshar_0.1.0_x64-setup.exe)
+&nbsp;
+[![View Release Notes](https://img.shields.io/badge/Release_Notes-v0.1.0-334155?style=for-the-badge)](https://github.com/nishantkumrmishra/Akshar/releases/latest)
+
+> **Windows 10 / 11 (x64)** · Requires Microsoft Edge WebView2 Runtime.  
+> Beta installers are not yet code-signed — if Windows SmartScreen appears on first launch, click **More info → Run anyway**.
+
+![Akshar Desktop App Preview](docs/assets/akshar-preview.png)
 
 ---
 
@@ -91,9 +104,12 @@ English / Hinglish <-> Hindi Offline Desktop Utility — v0.1.0 (First public be
 .
 |-- index.html                          # Window HTML entry (<title>Akshar</title>)
 |-- package.json                        # Frontend scripts & dependencies (akshar)
+|-- CHANGELOG.md                        # Release highlights & version history
 |-- LICENSES.md                         # Offline model card licenses & pinned commits
 |-- docs/
-|   `-- process.md                      # Detailed architecture & execution pipelines
+|   |-- process.md                      # Detailed architecture & execution pipelines
+|   `-- assets/
+|       `-- akshar-preview.png          # Desktop UI screenshot
 |-- src/                                # React + TypeScript UI
 |   |-- App.tsx                         # Main workspace, routing & settings state
 |   |-- App.css                         # Fluent Dark/Light theme tokens & layout
