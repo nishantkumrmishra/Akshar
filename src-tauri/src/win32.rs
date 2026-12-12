@@ -624,7 +624,7 @@ pub fn check_target_elevation(target_hwnd: HWND) -> Result<(), String> {
             let err = GetLastError();
             if err == ERROR_ACCESS_DENIED {
                 return Err(
-                    "Target app is running as Administrator. Windows blocks text insertion from standard apps — copy and paste manually, or run Akshar as Administrator."
+                    "Target app is running as Administrator. Windows blocks text insertion from standard apps — copy and paste manually."
                         .to_string(),
                 );
             }
@@ -637,7 +637,7 @@ pub fn check_target_elevation(target_hwnd: HWND) -> Result<(), String> {
             CloseHandle(proc_handle);
             if err == ERROR_ACCESS_DENIED {
                 return Err(
-                    "Target app is running as Administrator. Windows blocks text insertion from standard apps — copy and paste manually, or run Akshar as Administrator."
+                    "Target app is running as Administrator. Windows blocks text insertion from standard apps — copy and paste manually."
                         .to_string(),
                 );
             }
@@ -648,7 +648,7 @@ pub fn check_target_elevation(target_hwnd: HWND) -> Result<(), String> {
         CloseHandle(proc_handle);
         if elevated {
             return Err(
-                "Target app is running as Administrator. Windows blocks text insertion from standard apps — copy and paste manually, or run Akshar as Administrator."
+                "Target app is running as Administrator. Windows blocks text insertion from standard apps — copy and paste manually."
                     .to_string(),
             );
         }

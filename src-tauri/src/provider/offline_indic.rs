@@ -24,7 +24,7 @@ use tauri::{AppHandle, Emitter};
 
 pub const INDIC_TRANSLITERATE_ID: &str = "indic-transliterate-onnx";
 pub const OFFLINE_MODEL_STATUS_EVENT: &str = "offline-model-status";
-const IDLE_UNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
+const IDLE_UNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 const IDLE_REAPER_INTERVAL: Duration = Duration::from_secs(30);
 
 const DEFAULT_BEAM_SIZE: usize = 4;

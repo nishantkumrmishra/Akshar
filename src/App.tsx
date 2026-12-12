@@ -182,9 +182,9 @@ export default function App() {
     offlineModels,
     systemSpecs?.tier,
   );
-  const validTargets: LangEndpoint[] = currentTask.dictateOnly
-    ? ["english", "hindi"]
-    : getValidTargetEndpoints(currentTask.sourceEndpoint);
+  const validTargets: LangEndpoint[] = getValidTargetEndpoints(
+    currentTask.sourceEndpoint,
+  );
 
   const resolvedTheme: "dark" | "light" =
     settings.theme === "system"
@@ -626,8 +626,11 @@ export default function App() {
       const res = await invoke<VoiceDictationResult>(
         "stop_voice_recording_and_transcribe",
         {
-          langHint: settings.voiceLanguage ?? "auto",
-          translateWithTask: currentTask.usesTranslate,
+          langHint: currentTask.dictateOnly
+            ? "en"
+            : (settings.voiceLanguage ?? "auto"),
+          translateWithTask:
+            currentTask.usesTranslate || Boolean(currentTask.dictateOnly),
         },
       );
       const elapsed = Math.max(1, Math.round(performance.now() - t0));
@@ -635,7 +638,10 @@ export default function App() {
       if (!res.transcript.trim()) {
         setStatusOverride("No speech detected");
         setTimeout(() => setStatusOverride(null), 2500);
-      } else if (currentTask.usesTranslate && res.convertedText) {
+      } else if (
+        (currentTask.usesTranslate || currentTask.dictateOnly) &&
+        res.convertedText
+      ) {
         const corrKey = settings.corrections
           .map((r) => `${r.from}=>${r.to}`)
           .join("|");
@@ -1000,7 +1006,13 @@ export default function App() {
                           : "transliterate"
                       }
                       options={[
-                        { value: "transliterate", label: "Transliterate" },
+                        {
+                          value: "transliterate",
+                          label:
+                            currentTask.sourceEndpoint === "english"
+                              ? "Dictate"
+                              : "Transliterate",
+                        },
                         { value: "translate", label: "Translate" },
                       ]}
                       onChange={handleActionChange}

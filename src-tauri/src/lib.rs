@@ -5,6 +5,7 @@ mod provider;
 mod settings;
 mod specs;
 mod voice;
+mod webview_mem;
 #[cfg(windows)]
 mod win32;
 
@@ -13,8 +14,8 @@ use std::sync::Mutex;
 
 use hotkey::{
     hide_floating_window_internal, parse_hotkey, set_floating_menu_open_internal,
-    toggle_floating_recording_internal, FloatingBarState, FloatingStateStore, HotkeyController,
-    FLOATING_COLLAPSED_HEIGHT, FLOATING_COLLAPSED_WIDTH,
+    show_floating_window_internal, toggle_floating_recording_internal, FloatingBarState,
+    FloatingStateStore, HotkeyController, FLOATING_COLLAPSED_HEIGHT, FLOATING_COLLAPSED_WIDTH,
 };
 use models::{DownloadManager, ModelStatus};
 use provider::{
@@ -28,7 +29,11 @@ use provider::{
     route_convert_with_app, ConvertRequest, ConvertResponse, ProviderError, ProviderErrorKind,
 };
 use settings::{AppSettings, ConversionTask};
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri::{
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Emitter, Manager, State, WindowEvent,
+};
 use voice::moonshine::MOONSHINE_BASE_ID;
 use win32::ForegroundTracker;
 
@@ -468,7 +473,7 @@ async fn stop_voice_recording_and_transcribe(
             cfg.voice_language = hint;
         }
     }
-    if translate_with_task == Some(false) {
+    if translate_with_task == Some(false) && !cfg.task.is_english_dictation() {
         cfg.task = ConversionTask::HinglishToHindi;
     }
 
@@ -539,15 +544,26 @@ fn move_floating_window(
     win32::move_floating_no_activate(&win, nx, ny)
 }
 
-#[tauri::command]
-fn open_main_window(app: AppHandle, tab: Option<String>) -> Result<(), String> {
+fn restore_main_window_internal(
+    app: &AppHandle,
+    payload: Option<OpenMainViewPayload>,
+) -> Result<(), String> {
     let main_win = app
         .get_webview_window("main")
         .ok_or_else(|| "Main window not found.".to_string())?;
+    webview_mem::set_webview_background_mode(&main_win, false);
     let _ = main_win.unminimize();
     let _ = main_win.show();
     let _ = main_win.set_focus();
 
+    if let Some(p) = payload {
+        let _ = app.emit("open-main-view", p);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn open_main_window(app: AppHandle, tab: Option<String>) -> Result<(), String> {
     let payload = if let Some(t) = tab {
         OpenMainViewPayload {
             view: "settings".to_string(),
@@ -559,8 +575,7 @@ fn open_main_window(app: AppHandle, tab: Option<String>) -> Result<(), String> {
             tab: None,
         }
     };
-    let _ = app.emit("open-main-view", payload);
-    Ok(())
+    restore_main_window_internal(&app, Some(payload))
 }
 
 #[tauri::command]
@@ -606,6 +621,70 @@ pub fn run() {
             );
             app.manage(hotkey_ctrl);
 
+            let open_item = MenuItem::with_id(app, "open_main", "Open Akshar", true, None::<&str>)?;
+            let toggle_bar_item =
+                MenuItem::with_id(app, "toggle_mini_bar", "Toggle Mini Bar", true, None::<&str>)?;
+            let settings_item =
+                MenuItem::with_id(app, "open_settings", "Settings", true, None::<&str>)?;
+            let separator = PredefinedMenuItem::separator(app)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit Akshar", true, None::<&str>)?;
+            let tray_menu = Menu::with_items(
+                app,
+                &[
+                    &open_item,
+                    &toggle_bar_item,
+                    &settings_item,
+                    &separator,
+                    &quit_item,
+                ],
+            )?;
+
+            let mut tray_builder = TrayIconBuilder::with_id("akshar-tray")
+                .menu(&tray_menu)
+                .tooltip("Akshar — Offline Hindi & English Assistant")
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "open_main" => {
+                        let _ = restore_main_window_internal(app, None);
+                    }
+                    "toggle_mini_bar" => {
+                        if let Some(win) = app.get_webview_window("floating") {
+                            if win32::is_floating_visible(&win) {
+                                hide_floating_window_internal(app);
+                            } else {
+                                show_floating_window_internal(app);
+                            }
+                        }
+                    }
+                    "open_settings" => {
+                        let _ = restore_main_window_internal(
+                            app,
+                            Some(OpenMainViewPayload {
+                                view: "settings".to_string(),
+                                tab: Some("general".to_string()),
+                            }),
+                        );
+                    }
+                    "quit" => {
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        let _ = restore_main_window_internal(tray.app_handle(), None);
+                    }
+                });
+            if let Some(icon) = app.default_window_icon().cloned() {
+                tray_builder = tray_builder.icon(icon);
+            }
+            tray_builder.build(app)?;
+
             if let Some(floating) = app.get_webview_window("floating") {
                 let _ = win32::apply_floating_no_activate(&floating);
                 let _ = win32::position_floating_default(
@@ -632,10 +711,12 @@ pub fn run() {
             }
 
             if let Some(main_win) = app.get_webview_window("main") {
-                let app_handle = app.handle().clone();
+                let main_win_clone = main_win.clone();
                 main_win.on_window_event(move |event| {
-                    if let WindowEvent::CloseRequested { .. } = event {
-                        app_handle.exit(0);
+                    if let WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        let _ = main_win_clone.hide();
+                        webview_mem::set_webview_background_mode(&main_win_clone, true);
                     }
                 });
             }
@@ -646,6 +727,9 @@ pub fn run() {
             if webview.label() == "floating" {
                 if let Some(win) = webview.app_handle().get_webview_window("floating") {
                     let _ = win32::apply_floating_no_activate(&win);
+                    if !win32::is_floating_visible(&win) {
+                        webview_mem::set_webview_background_mode(&win, true);
+                    }
                 }
             }
         })

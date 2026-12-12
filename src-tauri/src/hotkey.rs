@@ -545,8 +545,15 @@ pub fn set_floating_menu_open_internal(app: &AppHandle, open: bool) -> &'static 
 
 pub fn show_floating_window_internal(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("floating") {
+        crate::webview_mem::set_webview_background_mode(&win, false);
         let _ = win32::apply_floating_no_activate(&win);
         let _ = win32::show_floating_no_activate(&win);
+        if let Some(store) = app.try_state::<FloatingStateStore>() {
+            let _ = app.emit(FLOATING_STATE_EVENT, store.snapshot());
+        }
+        if let Ok(cfg) = settings::load_settings(app) {
+            let _ = app.emit("settings-updated", &cfg);
+        }
     }
 }
 
@@ -589,6 +596,7 @@ pub fn hide_floating_window_internal(app: &AppHandle) {
             );
         }
         let _ = win32::hide_floating_window(&win);
+        crate::webview_mem::set_webview_background_mode(&win, true);
     }
 }
 

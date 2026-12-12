@@ -180,7 +180,7 @@ export function getValidTargetEndpoints(source: LangEndpoint): LangEndpoint[] {
     case "hindi":
       return ["hinglish", "english"];
     case "english":
-      return ["hindi"];
+      return ["hindi", "english"];
   }
 }
 
@@ -193,6 +193,7 @@ export function resolveTaskFromEndpoints(
   if (source === "hindi" && target === "hinglish") return "hindi-to-hinglish";
   if (source === "hindi" && target === "english") return "hindi-to-english";
   if (source === "english" && target === "hindi") return "english-to-hindi";
+  if (source === "english" && target === "english") return "english-dictate";
 
   const firstValid = getValidTargetEndpoints(source)[0];
   return resolveTaskFromEndpoints(source, firstValid);
@@ -205,6 +206,7 @@ export function resolveTaskFromAction(
   const meta = getTaskMeta(currentTask);
   if (action === "transliterate") {
     if (meta.sourceEndpoint === "hindi") return "hindi-to-hinglish";
+    if (meta.sourceEndpoint === "english") return "english-dictate";
     return "hinglish-to-hindi";
   }
   if (meta.sourceEndpoint === "english") return "english-to-hindi";

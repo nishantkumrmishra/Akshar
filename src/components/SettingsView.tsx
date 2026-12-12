@@ -17,7 +17,8 @@ type SettingsSectionTab =
   | "voice"
   | "engine"
   | "shortcuts"
-  | "corrections";
+  | "corrections"
+  | "about";
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -33,7 +34,11 @@ const SECTION_TABS: { id: SettingsSectionTab; label: string }[] = [
   { id: "engine", label: "Local Engine" },
   { id: "shortcuts", label: "Shortcuts" },
   { id: "corrections", label: "Corrections" },
+  { id: "about", label: "About & Privacy" },
 ];
+
+const PRIVACY_POLICY_URL =
+  "https://github.com/nishantkumrmishra/Akshar/blob/main/PRIVACY.md";
 
 function formatMb(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(1)} MB`;
@@ -94,6 +99,7 @@ export default function SettingsView({
   const [corrFrom, setCorrFrom] = useState<string>("");
   const [corrTo, setCorrTo] = useState<string>("");
   const [corrError, setCorrError] = useState<string | null>(null);
+  const [copiedPrivacyUrl, setCopiedPrivacyUrl] = useState<boolean>(false);
 
   useEffect(() => {
     setHotkeyInput(settings.floatingHotkey);
@@ -862,6 +868,104 @@ export default function SettingsView({
                 </div>
               ))
             )}
+          </>
+        )}
+
+        {activeTab === "about" && (
+          <>
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <span className="settings-row-title">
+                  Akshar (Akshar Hindi &amp; English Assistant)
+                </span>
+                <small className="settings-row-desc">
+                  Version 0.1.0 · Publisher: nishantkumrmishra · 100% offline ONNX
+                  Runtime execution.
+                </small>
+              </div>
+              <div className="settings-row-control">
+                <button
+                  type="button"
+                  className="fluent-btn"
+                  onClick={() =>
+                    window.open(
+                      "https://github.com/nishantkumrmishra/Akshar",
+                      "_blank",
+                      "noopener,noreferrer",
+                    )
+                  }
+                >
+                  GitHub Repository
+                </button>
+              </div>
+            </div>
+
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <span className="settings-row-title">Privacy Policy</span>
+                <small className="settings-row-desc">
+                  All voice dictation, text transliteration, and translation run
+                  locally on your device. Microphone audio stays in RAM only and
+                  is never saved to disk or uploaded. Internet access is used
+                  strictly when downloading optional SHA-256 verified ONNX model
+                  packs from Hugging Face.
+                </small>
+                <div className="inline-error-row">
+                  <span className="feedback feedback-ok">
+                    {PRIVACY_POLICY_URL}
+                  </span>
+                </div>
+              </div>
+              <div className="settings-row-control">
+                <div className="input-row">
+                  <button
+                    type="button"
+                    className="fluent-btn"
+                    onClick={() => {
+                      void navigator.clipboard
+                        .writeText(PRIVACY_POLICY_URL)
+                        .then(() => {
+                          setCopiedPrivacyUrl(true);
+                          window.setTimeout(
+                            () => setCopiedPrivacyUrl(false),
+                            1500,
+                          );
+                        })
+                        .catch(() => {});
+                    }}
+                  >
+                    {copiedPrivacyUrl ? "Copied URL" : "Copy Policy URL"}
+                  </button>
+                  <button
+                    type="button"
+                    className="primary-btn compact-btn"
+                    onClick={() =>
+                      window.open(
+                        PRIVACY_POLICY_URL,
+                        "_blank",
+                        "noopener,noreferrer",
+                      )
+                    }
+                  >
+                    Open Online
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <span className="settings-row-title">
+                  Permissions &amp; Local Storage Summary
+                </span>
+                <small className="settings-row-desc">
+                  Microphone: active only while recording voice dictation ·
+                  Clipboard: accessed only during Mini Bar capture/paste with
+                  automatic restore · Local files: settings, history, and
+                  downloaded model weights remain on your PC.
+                </small>
+              </div>
+            </div>
           </>
         )}
       </div>

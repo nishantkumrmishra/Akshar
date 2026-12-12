@@ -10,8 +10,7 @@ English / Hinglish <-> Hindi Offline Desktop Utility — v0.1.0 (First public be
 
 **Akshar** is a lightweight Windows desktop application built with Tauri 2 (Rust) and React + TypeScript for fast, completely offline English, Hinglish, and Hindi transliteration, translation, and voice dictation on-device via ONNX Runtime. The internet is used only when you choose to download local models in the Model Manager or Setup Wizard.
 
-> Architecture and end-to-end data flows are documented in [docs/process.md](docs/process.md).  
-> Release changes are tracked in [CHANGELOG.md](CHANGELOG.md), and third-party model licenses are in [LICENSES.md](LICENSES.md).
+> Architecture: [docs/process.md](docs/process.md) · Changes: [CHANGELOG.md](CHANGELOG.md) · Licenses: [LICENSES.md](LICENSES.md) · Privacy Policy: [PRIVACY.md](PRIVACY.md)
 
 ---
 
@@ -20,11 +19,46 @@ English / Hinglish <-> Hindi Offline Desktop Utility — v0.1.0 (First public be
 [![Download Akshar for Windows (x64)](https://img.shields.io/badge/Download_for_Windows-v0.1.0_Beta-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/nishantkumrmishra/Akshar/releases/latest/download/Akshar_0.1.0_x64-setup.exe)
 &nbsp;
 [![View Release Notes](https://img.shields.io/badge/Release_Notes-v0.1.0-334155?style=for-the-badge)](https://github.com/nishantkumrmishra/Akshar/releases/latest)
+&nbsp;
+[![Microsoft Store Listing](https://img.shields.io/badge/Microsoft_Store-9P1WZ3KDFBP4-175DDC?style=for-the-badge&logo=microsoft&logoColor=white)](https://apps.microsoft.com/detail/9P1WZ3KDFBP4)
 
 > **Windows 10 / 11 (x64)** · Requires Microsoft Edge WebView2 Runtime.  
-> Beta installers are not yet code-signed — if Windows SmartScreen appears on first launch, click **More info → Run anyway**.
+> Beta installers from GitHub are not yet code-signed — if Windows SmartScreen appears on first launch, click **More info → Run anyway**.
 
-![Akshar Desktop App Preview](docs/assets/akshar-preview.png)
+![Akshar Converter — Dark Mode](docs/assets/akshar-converter-dark.png)
+
+---
+
+## Screenshots & Highlights
+
+| Converter (Light Mode) | Voice Dictation (Dark Mode) |
+| :---: | :---: |
+| ![Akshar Converter Light Mode](docs/assets/akshar-converter-light.png) | ![Akshar Voice Dictation Dark Mode](docs/assets/akshar-voice-dark.png) |
+
+| Floating Mini Bar Overlay | Offline ONNX Model Manager |
+| :---: | :---: |
+| ![Akshar Floating Mini Bar](docs/assets/akshar-minibar-dark.png) | ![Akshar Offline ONNX Models Light](docs/assets/akshar-models-light.png) |
+
+| Conversion History | Settings & Preferences |
+| :---: | :---: |
+| ![Akshar Conversion History](docs/assets/akshar-history-light.png) | ![Akshar Settings Dark Mode](docs/assets/akshar-settings-dark.png) |
+
+<details>
+<summary>Additional Light & Dark Theme Views</summary>
+
+| Voice Dictation (Light Mode) | Offline ONNX Models (Dark Mode) |
+| :---: | :---: |
+| ![Akshar Voice Dictation Light Mode](docs/assets/akshar-voice-light.png) | ![Akshar Offline ONNX Models Dark Mode](docs/assets/akshar-models-dark.png) |
+
+</details>
+
+---
+
+## Latest Progress (Post–v0.1.0 & Microsoft Store Readiness)
+
+- **Windows System Tray & Background Memory Optimization**: Closing the main window (`X`) hides Akshar to the System Tray (*Show hidden icons*) instead of terminating background hotkeys, applies WebView2 `LOW` memory usage + `TrySuspend` while hidden, and trims ONNX idle model retention to `120 s` ([webview_mem.rs](src-tauri/src/webview_mem.rs), [lib.rs](src-tauri/src/lib.rs)).
+- **English Dictation Routing Fix**: Fixed Converter `Voice to Text` when `English → English` (`Dictate`) is active so Moonshine Base EN INT8 transcribes English directly without falling back to Hindi mode, and preserved `English → English` in the target language menu ([types.ts](src/types.ts), [App.tsx](src/App.tsx)).
+- **Microsoft Store MSIX Packaging & Privacy Policy**: Added [PRIVACY.md](PRIVACY.md), [docs/privacy.html](docs/privacy.html), in-app **Settings → About & Privacy** view, Partner Center [AppxManifest.xml](src-tauri/msix/AppxManifest.xml) + 36 scale/target-size MSIX icons, Store listing captions & promo art ([docs/store/STORE_LISTING.md](docs/store/STORE_LISTING.md)), and automated `.msix` packing via [`scripts/build-msix.ps1`](scripts/build-msix.ps1).
 
 ---
 
@@ -80,7 +114,7 @@ English / Hinglish <-> Hindi Offline Desktop Utility — v0.1.0 (First public be
 | English (No Punct) | Live English Dictation (Plain Lowercase) | `Moonshine Base EN INT8 (66.7 MB)` | Yes |
 
 - **Personal Corrections**: Local word-to-word rules (`from → to`, e.g. `he → है`) configured in **Settings → Personal Corrections** and applied around transliteration.
-- **Lazy Loading & Idle Unload**: ONNX sessions load on demand (`Loading model...`) and automatically unload after ~5 idle minutes to free RAM.
+- **Lazy Loading & Idle Unload**: ONNX sessions load on demand (`Loading model...`) and automatically unload after ~2 idle minutes to free RAM; hidden windows suspend WebView2 background memory (`TrySuspend` + `LOW` target level).
 
 ### Mini Bar & Global Hotkeys
 
@@ -106,10 +140,17 @@ English / Hinglish <-> Hindi Offline Desktop Utility — v0.1.0 (First public be
 |-- package.json                        # Frontend scripts & dependencies (akshar)
 |-- CHANGELOG.md                        # Release highlights & version history
 |-- LICENSES.md                         # Offline model card licenses & pinned commits
+|-- PRIVACY.md                          # Offline-first privacy policy (Store & GitHub)
+|-- scripts/
+|   `-- build-msix.ps1                  # Automated release build + MakeAppx MSIX packager
 |-- docs/
 |   |-- process.md                      # Detailed architecture & execution pipelines
-|   `-- assets/
-|       `-- akshar-preview.png          # Desktop UI screenshot
+|   |-- privacy.html                    # Standalone HTML privacy policy
+|   |-- assets/                         # Light & Dark desktop screenshots
+|   `-- store/
+|       |-- STORE_LISTING.md            # Partner Center captions & listing metadata
+|       |-- logos/                      # 300x300, 1080x1080, 720x1080 & 1920x1080 logos
+|       `-- screenshots/                # 1920x1080 captioned Microsoft Store photos
 |-- src/                                # React + TypeScript UI
 |   |-- App.tsx                         # Main workspace, routing & settings state
 |   |-- App.css                         # Fluent Dark/Light theme tokens & layout
@@ -181,6 +222,9 @@ cargo tauri dev
 
 # Build release executable + NSIS installer
 cargo tauri build
+
+# Build upload-ready Microsoft Store .msix package
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-msix.ps1
 ```
 
 ---
