@@ -10,7 +10,7 @@ English / Hinglish <-> Hindi Offline Desktop Utility — v0.1.0 (First public be
 
 **Akshar** is a lightweight Windows desktop application built with Tauri 2 (Rust) and React + TypeScript for fast, completely offline English, Hinglish, and Hindi transliteration, translation, and voice dictation on-device via ONNX Runtime. The internet is used only when you choose to download local models in the Model Manager or Setup Wizard.
 
-> Architecture: [docs/process.md](docs/process.md) · Changes: [CHANGELOG.md](CHANGELOG.md) · Licenses: [LICENSES.md](LICENSES.md) · Privacy Policy: [PRIVACY.md](PRIVACY.md)
+> Website: [nishantkumrmishra.github.io/Akshar](https://nishantkumrmishra.github.io/Akshar/) · Architecture: [docs/process.md](docs/process.md) · Changes: [CHANGELOG.md](CHANGELOG.md) · Licenses: [LICENSES.md](LICENSES.md) · Privacy Policy: [PRIVACY.md](PRIVACY.md)
 
 ---
 
@@ -18,9 +18,11 @@ English / Hinglish <-> Hindi Offline Desktop Utility — v0.1.0 (First public be
 
 [![Download Akshar for Windows (x64)](https://img.shields.io/badge/Download_for_Windows-v0.1.0_Beta-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/nishantkumrmishra/Akshar/releases/latest/download/Akshar_0.1.0_x64-setup.exe)
 &nbsp;
-[![View Release Notes](https://img.shields.io/badge/Release_Notes-v0.1.0-334155?style=for-the-badge)](https://github.com/nishantkumrmishra/Akshar/releases/latest)
+[![Website & Screenshots](https://img.shields.io/badge/Website-GitHub_Pages-0f172a?style=for-the-badge&logo=githubpages&logoColor=white)](https://nishantkumrmishra.github.io/Akshar/)
 &nbsp;
 [![Microsoft Store Listing](https://img.shields.io/badge/Microsoft_Store-9P1WZ3KDFBP4-175DDC?style=for-the-badge&logo=microsoft&logoColor=white)](https://apps.microsoft.com/detail/9P1WZ3KDFBP4)
+&nbsp;
+[![Privacy Policy](https://img.shields.io/badge/Privacy_Policy-Offline_First-16a34a?style=for-the-badge)](https://nishantkumrmishra.github.io/Akshar/privacy.html)
 
 > **Windows 10 / 11 (x64)** · Requires Microsoft Edge WebView2 Runtime.  
 > Beta installers from GitHub are not yet code-signed — if Windows SmartScreen appears on first launch, click **More info → Run anyway**.
@@ -58,7 +60,7 @@ English / Hinglish <-> Hindi Offline Desktop Utility — v0.1.0 (First public be
 
 - **Windows System Tray & Background Memory Optimization**: Closing the main window (`X`) hides Akshar to the System Tray (*Show hidden icons*) instead of terminating background hotkeys, applies WebView2 `LOW` memory usage + `TrySuspend` while hidden, and trims ONNX idle model retention to `120 s` ([webview_mem.rs](src-tauri/src/webview_mem.rs), [lib.rs](src-tauri/src/lib.rs)).
 - **English Dictation Routing Fix**: Fixed Converter `Voice to Text` when `English → English` (`Dictate`) is active so Moonshine Base EN INT8 transcribes English directly without falling back to Hindi mode, and preserved `English → English` in the target language menu ([types.ts](src/types.ts), [App.tsx](src/App.tsx)).
-- **Microsoft Store MSIX Packaging & Privacy Policy**: Added [PRIVACY.md](PRIVACY.md), [docs/privacy.html](docs/privacy.html), in-app **Settings → About & Privacy** view, Partner Center [AppxManifest.xml](src-tauri/msix/AppxManifest.xml) + 36 scale/target-size MSIX icons, Store listing captions & promo art ([docs/store/STORE_LISTING.md](docs/store/STORE_LISTING.md)), and automated `.msix` packing via [`scripts/build-msix.ps1`](scripts/build-msix.ps1).
+- **GitHub Pages Site & Microsoft Store Packaging**: Published a clean product & screenshot showcase site ([docs/index.html](docs/index.html)) linked to [docs/privacy.html](docs/privacy.html), Partner Center [AppxManifest.xml](src-tauri/msix/AppxManifest.xml) + 36 scale/target-size MSIX icons, Store listing captions & promo art ([docs/store/STORE_LISTING.md](docs/store/STORE_LISTING.md)), and automated `.msix` packing via [`scripts/build-msix.ps1`](scripts/build-msix.ps1).
 
 ---
 
@@ -144,9 +146,11 @@ English / Hinglish <-> Hindi Offline Desktop Utility — v0.1.0 (First public be
 |-- scripts/
 |   `-- build-msix.ps1                  # Automated release build + MakeAppx MSIX packager
 |-- docs/
+|   |-- .nojekyll                       # Static GitHub Pages marker
+|   |-- index.html                      # GitHub Pages landing page & screenshot gallery
+|   |-- privacy.html                    # Standalone HTML privacy policy (linked from site)
 |   |-- process.md                      # Detailed architecture & execution pipelines
-|   |-- privacy.html                    # Standalone HTML privacy policy
-|   |-- assets/                         # Light & Dark desktop screenshots
+|   |-- assets/                         # Light & Dark desktop screenshots & app icon
 |   `-- store/
 |       |-- STORE_LISTING.md            # Partner Center captions & listing metadata
 |       |-- logos/                      # 300x300, 1080x1080, 720x1080 & 1920x1080 logos

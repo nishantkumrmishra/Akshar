@@ -3,8 +3,8 @@
 - **Store Display Name:** `Akshar Hindi & English Assistant`
 - **Store Product ID:** `9P1WZ3KDFBP4`
 - **Package Identity Name:** `nishantkumrmishra.AksharHindiEnglishAssistant`
-- **Privacy Policy URL:** `https://github.com/nishantkumrmishra/Akshar/blob/main/PRIVACY.md`
-- **Support / Website URL:** `https://github.com/nishantkumrmishra/Akshar`
+- **Privacy Policy URL:** `https://nishantkumrmishra.github.io/Akshar/privacy.html` (or `https://github.com/nishantkumrmishra/Akshar/blob/main/PRIVACY.md`)
+- **Support / Website URL:** `https://nishantkumrmishra.github.io/Akshar/` (GitHub Repo: `https://github.com/nishantkumrmishra/Akshar`)
 
 ---
 

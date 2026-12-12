@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Akshar — Offline English, Hinglish &amp; Hindi Assistant</title>
+    <meta
+      name="description"
+      content="Akshar is a fast, 100% offline Windows desktop assistant for English, Hinglish, and Hindi transliteration, neural translation, and real-time voice dictation via ONNX Runtime."
+    />
+    <link rel="icon" type="image/png" href="./assets/akshar-icon.png" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f6f7fb;
+        --surface: #ffffff;
+        --surface-soft: #eef2f9;
+        --fg: #111827;
+        --muted: #52525b;
+        --border: #e4e4e7;
+        --primary: #175ddc;
+        --primary-hover: #1248b0;
+        --accent-soft: #eff6ff;
+        --accent-fg: #1248b0;
+        --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+      }
+
+      html[data-theme="dark"] {
+        color-scheme: dark;
+        --bg: #0e1015;
+        --surface: #171920;
+        --surface-soft: #1f232e;
+        --fg: #f4f4f5;
+        --muted: #a1a1aa;
+        --border: #2a2e39;
+        --primary: #2563eb;
+        --primary-hover: #3b82f6;
+        --accent-soft: rgba(59, 130, 246, 0.14);
+        --accent-fg: #93c5fd;
+        --shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+        background: var(--bg);
+        color: var(--fg);
+        line-height: 1.6;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      .container {
+        width: 100%;
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+
+      /* Navigation */
+      .site-header {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        backdrop-filter: blur(12px);
+        background: color-mix(in srgb, var(--bg) 86%, transparent);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .nav-inner {
+        height: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 1.05rem;
+        letter-spacing: -0.01em;
+      }
+
+      .brand img {
+        width: 28px;
+        height: 28px;
+        border-radius: 6px;
+      }
+
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        font-size: 0.92rem;
+        color: var(--muted);
+      }
+
+      .nav-links a:hover {
+        color: var(--fg);
+      }
+
+      .nav-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .theme-btn {
+        height: 34px;
+        padding: 0 12px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--fg);
+        font: inherit;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+
+      .theme-btn:hover {
+        background: var(--surface-soft);
+      }
+
+      /* Hero */
+      .hero {
+        padding: 56px 0 36px;
+        text-align: center;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent-fg);
+        font-size: 0.82rem;
+        font-weight: 600;
+        margin-bottom: 18px;
+      }
+
+      .hero h1 {
+        margin: 0 auto 14px;
+        max-width: 780px;
+        font-size: clamp(2rem, 4vw, 3rem);
+        line-height: 1.15;
+        letter-spacing: -0.025em;
+      }
+
+      .hero p {
+        margin: 0 auto 28px;
+        max-width: 680px;
+        font-size: 1.05rem;
+        color: var(--muted);
+      }
+
+      .cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 42px;
+        padding: 0 20px;
+        border-radius: 10px;
+        font-size: 0.94rem;
+        font-weight: 600;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--fg);
+        transition: transform 120ms ease, background-color 120ms ease;
+      }
+
+      .btn:hover {
+        transform: translateY(-1px);
+        background: var(--surface-soft);
+      }
+
+      .btn-primary {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #ffffff;
+      }
+
+      .btn-primary:hover {
+        background: var(--primary-hover);
+      }
+
+      .hero-note {
+        font-size: 0.84rem;
+        color: var(--muted);
+        margin-bottom: 34px;
+      }
+
+      .hero-shot {
+        border-radius: 14px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        box-shadow: var(--shadow);
+        background: var(--surface);
+      }
+
+      .hero-shot img {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+
+      /* Sections */
+      section.section {
+        padding: 48px 0;
+      }
+
+      .section-head {
+        margin-bottom: 26px;
+      }
+
+      .section-head h2 {
+        margin: 0 0 6px;
+        font-size: 1.6rem;
+        letter-spacing: -0.015em;
+      }
+
+      .section-head p {
+        margin: 0;
+        color: var(--muted);
+      }
+
+      /* Feature grid */
+      .features-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 16px;
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 20px;
+      }
+
+      .card h3 {
+        margin: 0 0 8px;
+        font-size: 1.02rem;
+      }
+
+      .card p {
+        margin: 0;
+        font-size: 0.92rem;
+        color: var(--muted);
+      }
+
+      /* Gallery */
+      .gallery-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        gap: 20px;
+      }
+
+      .shot-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        transition: transform 140ms ease, box-shadow 140ms ease;
+      }
+
+      .shot-card:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--shadow);
+      }
+
+      .shot-thumb {
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        object-fit: cover;
+        display: block;
+        background: var(--surface-soft);
+        cursor: zoom-in;
+      }
+
+      .shot-body {
+        padding: 14px 16px;
+      }
+
+      .shot-body h3 {
+        margin: 0 0 4px;
+        font-size: 0.98rem;
+      }
+
+      .shot-body p {
+        margin: 0;
+        font-size: 0.87rem;
+        color: var(--muted);
+      }
+
+      /* Lightbox */
+      .lightbox {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        background: rgba(9, 11, 16, 0.86);
+        backdrop-filter: blur(6px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+
+      .lightbox.is-open {
+        display: flex;
+      }
+
+      .lightbox-inner {
+        max-width: 1120px;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        align-items: center;
+      }
+
+      .lightbox-inner img {
+        max-width: 100%;
+        max-height: 82vh;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+      }
+
+      .lightbox-caption {
+        color: #e4e4e7;
+        font-size: 0.94rem;
+        text-align: center;
+      }
+
+      .lightbox-close {
+        position: fixed;
+        top: 18px;
+        right: 22px;
+        width: 38px;
+        height: 38px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        background: rgba(24, 24, 27, 0.8);
+        color: #ffffff;
+        font-size: 1.25rem;
+        cursor: pointer;
+      }
+
+      /* Footer */
+      .site-footer {
+        border-top: 1px solid var(--border);
+        padding: 28px 0 36px;
+        margin-top: 24px;
+        color: var(--muted);
+        font-size: 0.88rem;
+      }
+
+      .footer-inner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+      }
+
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 18px;
+      }
+
+      .footer-links a:hover {
+        color: var(--fg);
+        text-decoration: underline;
+      }
+
+      @media (max-width: 720px) {
+        .nav-links {
+          display: none;
+        }
+        .gallery-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container nav-inner">
+        <a href="./index.html" class="brand">
+          <img src="./assets/akshar-icon.png" alt="Akshar icon" />
+          <span>Akshar</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#features">Features</a>
+          <a href="#screenshots">Screenshots</a>
+          <a href="#download">Download</a>
+          <a href="./privacy.html">Privacy Policy</a>
+          <a
+            href="https://github.com/nishantkumrmishra/Akshar"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+        </nav>
+
+        <div class="nav-actions">
+          <button
+            type="button"
+            class="theme-btn"
+            id="themeToggle"
+            aria-label="Toggle color theme"
+          >
+            Theme
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="hero" id="download">
+        <span class="pill">v0.1.0 Public Beta · 100% Offline ONNX Runtime</span>
+        <h1>Fast Offline Hindi, Hinglish &amp; English Assistant for Windows</h1>
+        <p>
+          Transliterate Hinglish to Devanagari, translate between English and
+          Hindi, and dictate speech live into any Windows application —
+          completely on-device with zero cloud accounts or telemetry.
+        </p>
+
+        <div class="cta-row">
+          <a
+            class="btn btn-primary"
+            href="https://github.com/nishantkumrmishra/Akshar/releases/latest/download/Akshar_0.1.0_x64-setup.exe"
+          >
+            Download for Windows (x64)
+          </a>
+          <a
+            class="btn"
+            href="https://apps.microsoft.com/detail/9P1WZ3KDFBP4"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Microsoft Store Listing
+          </a>
+          <a class="btn" href="./privacy.html">Privacy Policy</a>
+        </div>
+
+        <p class="hero-note">
+          Windows 10 / 11 (x64) · Built with Rust, Tauri 2 &amp; React · Runs
+          offline after optional model download
+        </p>
+
+        <div class="hero-shot">
+          <img
+            src="./assets/akshar-converter-dark.png"
+            alt="Akshar Converter workspace in Dark Mode"
+            data-caption="Akshar Converter — 100% offline English, Hindi & Hinglish transliteration and translation"
+            class="zoomable"
+          />
+        </div>
+      </section>
+
+      <section class="section" id="features">
+        <div class="section-head">
+          <h2>Built for Daily Bilingual Work on Windows</h2>
+          <p>Lightweight, private, and designed to stay out of your way.</p>
+        </div>
+
+        <div class="features-grid">
+          <article class="card">
+            <h3>5-Way Offline Text &amp; Translation</h3>
+            <p>
+              Hinglish ↔ Hindi phonetic transliteration with Indic-Transliterate,
+              plus English ↔ Hindi neural translation via OPUS-MT or IndicTrans2.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Hands-Free Live Voice Dictation</h3>
+            <p>
+              Real-time English dictation powered by Moonshine Base EN INT8 with
+              auto-punctuation toggles, alongside Whisper Tiny/Base/Small for
+              Hindi &amp; Hinglish.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Floating Mini Bar Overlay</h3>
+            <p>
+              Press <code>Ctrl+Space</code> in any browser or editor to summon
+              a non-focus-stealing Mini Bar that types converted or dictated
+              text directly at your cursor.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Private &amp; Hardware-Aware</h3>
+            <p>
+              Voice audio stays strictly in RAM and is never uploaded. Akshar
+              checks your PC specs, verifies model downloads with SHA-256, and
+              unloads idle models automatically.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section" id="screenshots">
+        <div class="section-head">
+          <h2>Screenshots</h2>
+          <p>Click any image to view it full size.</p>
+        </div>
+
+        <div class="gallery-grid">
+          <article class="shot-card">
+            <img
+              src="./assets/akshar-converter-light.png"
+              alt="Akshar Converter in Light Mode"
+              data-caption="Converter (Light Mode) — Dual-pane English, Hindi & Hinglish editor with auto-copy"
+              class="shot-thumb zoomable"
+              loading="lazy"
+            />
+            <div class="shot-body">
+              <h3>Converter Workspace (Light)</h3>
+              <p>Dual-pane instant conversion with personal word corrections and one-click copy.</p>
+            </div>
+          </article>
+
+          <article class="shot-card">
+            <img
+              src="./assets/akshar-voice-dark.png"
+              alt="Akshar Voice Dictation in Dark Mode"
+              data-caption="Voice Dictation (Dark Mode) — Live offline Moonshine & Whisper speech recognition"
+              class="shot-thumb zoomable"
+              loading="lazy"
+            />
+            <div class="shot-body">
+              <h3>Voice Dictation Studio (Dark)</h3>
+              <p>Select your microphone, hotkey mode, and speech language with zero cloud calls.</p>
+            </div>
+          </article>
+
+          <article class="shot-card">
+            <img
+              src="./assets/akshar-minibar-dark.png"
+              alt="Akshar Floating Mini Bar overlay"
+              data-caption="Floating Mini Bar — Non-focus-stealing bar for direct voice typing & conversion"
+              class="shot-thumb zoomable"
+              loading="lazy"
+            />
+            <div class="shot-body">
+              <h3>Floating Mini Bar</h3>
+              <p>Compact always-on-top overlay that inserts Devanagari and English into any app.</p>
+            </div>
+          </article>
+
+          <article class="shot-card">
+            <img
+              src="./assets/akshar-models-light.png"
+              alt="Akshar Offline ONNX Model Manager in Light Mode"
+              data-caption="Offline ONNX Model Manager — Smart PC RAM recommendations and local pack status"
+              class="shot-thumb zoomable"
+              loading="lazy"
+            />
+            <div class="shot-body">
+              <h3>Offline Model Manager</h3>
+              <p>Download Fast or High-Accuracy ONNX packs tailored to your PC hardware.</p>
+            </div>
+          </article>
+
+          <article class="shot-card">
+            <img
+              src="./assets/akshar-history-light.png"
+              alt="Akshar Conversion History"
+              data-caption="Conversion History — Locally stored history with filter, copy, and reopen"
+              class="shot-thumb zoomable"
+              loading="lazy"
+            />
+            <div class="shot-body">
+              <h3>Local Conversion History</h3>
+              <p>Quickly revisit, copy, or clear previous translations stored on your computer.</p>
+            </div>
+          </article>
+
+          <article class="shot-card">
+            <img
+              src="./assets/akshar-settings-dark.png"
+              alt="Akshar Settings & Preferences"
+              data-caption="Settings & Preferences — Themes, rounded/sharp corners, hotkeys, and word rules"
+              class="shot-thumb zoomable"
+              loading="lazy"
+            />
+            <div class="shot-body">
+              <h3>Settings &amp; Preferences</h3>
+              <p>Customize global shortcuts, mic sensitivity, punctuation, and themes.</p>
+            </div>
+          </article>
+
+          <article class="shot-card">
+            <img
+              src="./assets/akshar-voice-light.png"
+              alt="Akshar Voice Dictation in Light Mode"
+              data-caption="Voice Dictation (Light Mode) — Clean Windows 11 surface styling"
+              class="shot-thumb zoomable"
+              loading="lazy"
+            />
+            <div class="shot-body">
+              <h3>Voice Dictation (Light)</h3>
+              <p>Balanced neutral daylight workspace with instant Devanagari or English output.</p>
+            </div>
+          </article>
+
+          <article class="shot-card">
+            <img
+              src="./assets/akshar-models-dark.png"
+              alt="Akshar Offline ONNX Model Manager in Dark Mode"
+              data-caption="Offline Model Manager (Dark Mode) — Manage Text, Voice, and Translate models locally"
+              class="shot-thumb zoomable"
+              loading="lazy"
+            />
+            <div class="shot-body">
+              <h3>Offline Models (Dark)</h3>
+              <p>Swap or delete locally stored models anytime with full transparency.</p>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>
+          Akshar (Akshar Hindi &amp; English Assistant) · Publisher:
+          nishantkumrmishra
+        </span>
+        <div class="footer-links">
+          <a href="./privacy.html">Privacy Policy</a>
+          <a
+            href="https://github.com/nishantkumrmishra/Akshar/blob/main/LICENSES.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Licenses
+          </a>
+          <a
+            href="https://github.com/nishantkumrmishra/Akshar/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Releases
+          </a>
+          <a
+            href="https://apps.microsoft.com/detail/9P1WZ3KDFBP4"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Microsoft Store
+          </a>
+          <a
+            href="https://github.com/nishantkumrmishra/Akshar"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview">
+      <button type="button" class="lightbox-close" id="lightboxClose" aria-label="Close preview">&times;</button>
+      <div class="lightbox-inner">
+        <img id="lightboxImg" src="" alt="" />
+        <div class="lightbox-caption" id="lightboxCaption"></div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var saved = localStorage.getItem("akshar_pages_theme");
+        var theme = saved || (prefersDark ? "dark" : "light");
+        function applyTheme(next) {
+          root.dataset.theme = next;
+          localStorage.setItem("akshar_pages_theme", next);
+          var btn = document.getElementById("themeToggle");
+          if (btn) btn.textContent = next === "dark" ? "Light Mode" : "Dark Mode";
+        }
+        applyTheme(theme);
+        document.getElementById("themeToggle").addEventListener("click", function () {
+          applyTheme(root.dataset.theme === "dark" ? "light" : "dark");
+        });
+
+        var lightbox = document.getElementById("lightbox");
+        var lbImg = document.getElementById("lightboxImg");
+        var lbCap = document.getElementById("lightboxCaption");
+        function closeLb() {
+          lightbox.classList.remove("is-open");
+          lbImg.src = "";
+        }
+        document.querySelectorAll(".zoomable").forEach(function (img) {
+          img.style.cursor = "zoom-in";
+          img.addEventListener("click", function () {
+            lbImg.src = img.src;
+            lbImg.alt = img.alt;
+            lbCap.textContent = img.dataset.caption || img.alt || "";
+            lightbox.classList.add("is-open");
+          });
+        });
+        document.getElementById("lightboxClose").addEventListener("click", closeLb);
+        lightbox.addEventListener("click", function (e) {
+          if (e.target === lightbox) closeLb();
+        });
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape") closeLb();
+        });
+      })();
+    </script>
+  </body>
+</html>
