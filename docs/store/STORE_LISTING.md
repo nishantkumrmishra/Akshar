@@ -8,7 +8,7 @@
 
 ---
 
-## 1. Uploadable Desktop Screenshots (`docs/store/screenshots/`, 1920 × 1080 PNG) & Captions
+## 1. Uploadable Desktop Screenshots (`docs/store/screenshots/`, clean uncaptioned PNGs) & Captions
 
 Upload in order inside **Store listings → Screenshots → Desktop** and paste the matching caption into each image's caption box:
 

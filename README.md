@@ -154,7 +154,7 @@ English / Hinglish <-> Hindi Offline Desktop Utility — v0.1.0 (First public be
 |   `-- store/
 |       |-- STORE_LISTING.md            # Partner Center captions & listing metadata
 |       |-- logos/                      # 300x300, 1080x1080, 720x1080 & 1920x1080 logos
-|       `-- screenshots/                # 1920x1080 captioned Microsoft Store photos
+|       `-- screenshots/                # Clean uncaptioned desktop Microsoft Store photos
 |-- src/                                # React + TypeScript UI
 |   |-- App.tsx                         # Main workspace, routing & settings state
 |   |-- App.css                         # Fluent Dark/Light theme tokens & layout

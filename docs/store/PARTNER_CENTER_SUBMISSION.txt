@@ -172,7 +172,7 @@ Additional License Terms URL:
 https://github.com/nishantkumrmishra/Akshar/blob/main/LICENSES.md
 
 
---- G. SCREENSHOTS (DESKTOP — UPLOAD ALL 8 IN ORDER, 1920x1080 PNG) ---
+--- G. SCREENSHOTS (DESKTOP — UPLOAD ALL 8 IN ORDER, CLEAN UNCAPTIONED PNGs) ---
 Folder: D:\Hindi\docs\store\screenshots\
 
 1. File   : 01-converter-dark.png
