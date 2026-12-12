@@ -1,0 +1,252 @@
+================================================================================
+MICROSOFT PARTNER CENTER — COMPLETE SUBMISSION GUIDE
+App Name (Store): Akshar Hindi & English Assistant
+================================================================================
+
+PRODUCT IDENTITY & URLS (REFERENCE)
+--------------------------------------------------------------------------------
+Display Name              : Akshar Hindi & English Assistant
+Package/Identity/Name     : nishantkumrmishra.AksharHindiEnglishAssistant
+Package/Identity/Publisher: CN=C317B83F-7E9F-44EB-A61B-97E11B650B0E
+PublisherDisplayName      : nishantkumrmishra
+Package Family Name (PFN) : nishantkumrmishra.AksharHindiEnglishAssistant_dq266pcntak9r
+Store ID                  : 9P1WZ3KDFBP4
+Store Web Link            : https://apps.microsoft.com/detail/9P1WZ3KDFBP4
+Store Protocol Link       : ms-windows-store://pdp/?productid=9P1WZ3KDFBP4
+MSA App ID                : 0230c8ea-70e3-46db-9fb3-1144a3f49733
+
+Live Website (GitHub Pages) : https://nishantkumrmishra.github.io/Akshar/
+Live Privacy Policy URL     : https://nishantkumrmishra.github.io/Akshar/privacy.html
+Fallback Privacy URL (Repo) : https://github.com/nishantkumrmishra/Akshar/blob/main/PRIVACY.md
+Support / Source Repository : https://github.com/nishantkumrmishra/Akshar
+Issues / Support URL        : https://github.com/nishantkumrmishra/Akshar/issues
+
+
+================================================================================
+STEP 1: PRICING AND AVAILABILITY
+================================================================================
+1. Markets:
+   - Recommended: "All markets" (or select India + United States + global markets).
+2. Base price:
+   - Select: Free
+   - In-app purchases / subscriptions: None
+3. Schedule & Visibility:
+   - Distribution / Visibility: "Make this product available and discoverable in the Store"
+   - Publish date: "As soon as it passes certification" (or your preferred schedule).
+4. Windows 10/11 device families / Store options:
+   - Ensure "Windows 10/11 Desktop" is enabled.
+
+
+================================================================================
+STEP 2: PROPERTIES
+================================================================================
+1. Category:
+   - Primary Category    : Productivity   (or Utilities & tools)
+   - Subcategory         : Writing / Translation / Utilities (if prompted)
+2. Privacy Policy URL (REQUIRED):
+   https://nishantkumrmishra.github.io/Akshar/privacy.html
+3. Website URL:
+   https://nishantkumrmishra.github.io/Akshar/
+4. Support Contact Info:
+   - Support website/URL : https://github.com/nishantkumrmishra/Akshar/issues
+   - Support email       : (Enter your Partner Center developer contact email)
+5. Hardware / System Declarations:
+   - Product declarations:
+     [ ] App uses cryptography? (Standard HTTPS/SHA-256 checksum only -> No special export items needed unless asked; HTTPS TLS uses OS Win32/Schannel)
+     [x] Does NOT contain third-party ads or paid subscriptions.
+   - System requirements — Minimum hardware:
+     * Architecture : x64 (64-bit Windows 10 version 1809 / build 17763 or Windows 11)
+     * Memory (RAM) : 4 GB (Recommended: 8 GB+)
+     * Touch / Keyboard / Mouse: Keyboard & Mouse recommended
+     * Microphone   : Recommended (for Voice Dictation features)
+   - App capabilities declared in MSIX (for your awareness):
+     * internetClient (used solely to download verified ONNX models)
+     * runFullTrust (Windows Desktop full-trust capability)
+     * microphone (used only during active voice dictation/mic test)
+
+
+================================================================================
+STEP 3: AGE RATINGS (IARC QUESTIONNAIRE)
+================================================================================
+When completing the IARC questionnaire:
+- Category              : Utility / Productivity / Reference / Education
+- User-generated content/online sharing with strangers? -> No
+- Does the app share user location or personal info?    -> No
+- Does the app contain violence, profanity, gambling, etc.? -> No
+- Purchases / digital goods?                            -> No
+-> Expected rating: Everyone / 3+ (PEGI 3, ESRB E, USK 0, etc.)
+
+
+================================================================================
+STEP 4: PACKAGES (MSIX UPLOAD)
+================================================================================
+Upload this exact file from your PC:
+  D:\Hindi\src-tauri\target\release\bundle\msix\Akshar_0.1.0_x64.msix
+
+Package Details Inside File:
+- Identity Name      : nishantkumrmishra.AksharHindiEnglishAssistant
+- Publisher          : CN=C317B83F-7E9F-44EB-A61B-97E11B650B0E
+- Version            : 0.1.0.0
+- Architecture       : x64
+- TargetDeviceFamily : Windows.Desktop (MinVersion 10.0.17763.0, MaxVersionTested 10.0.26100.0)
+- Signing            : Unsigned (Microsoft Store signs with Microsoft Store certificate during ingestion)
+
+IMPORTANT FOR FUTURE UPDATES:
+Whenever you release an update on the Store (e.g. 0.1.1 or 0.2.0):
+1. Update `"version"` in `D:\Hindi\src-tauri\tauri.conf.json`.
+2. Re-run: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-msix.ps1`
+3. Upload the newly generated `.msix` from `D:\Hindi\src-tauri\target\release\bundle\msix\`.
+4. Do NOT add a self-updater that downloads external `.exe` files inside the Store MSIX build.
+
+
+================================================================================
+STEP 5: STORE LISTINGS -> ENGLISH (UNITED STATES / EN-IN)
+================================================================================
+
+--- A. APP NAME & SHORT DESCRIPTION ---
+Display Name:
+Akshar Hindi & English Assistant
+
+Short Description (for search & preview cards):
+100% offline English, Hinglish, and Hindi transliteration, translation, and live voice dictation on Windows via ONNX Runtime.
+
+
+--- B. FULL DESCRIPTION (COPY & PASTE) ---
+Akshar is a fast, lightweight Windows desktop assistant for completely offline English, Hinglish, and Hindi typing, translation, and voice dictation. Everything runs locally on your PC using ONNX Runtime — no accounts, no cloud servers, and no typed text or microphone recordings ever leave your device.
+
+KEY FEATURES:
+• 5-Way Offline Text & Translation:
+  - Hinglish to Hindi phonetic transliteration (Indic-Transliterate)
+  - Hindi to Hinglish transliteration
+  - English to Hindi & Hindi to English translation (OPUS-MT & IndicTrans2)
+  - Chained Hinglish to English translation
+• Real-Time Live English Dictation:
+  Hands-free dictation powered by Moonshine Base EN INT8 with pause detection and optional Auto-Punctuation or No-Punctuation output.
+• Multilingual Offline Voice Dictation:
+  Dictate in Hindi, English, or Hinglish using Whisper Tiny, Base, or Small INT8 models with microphone selection and sensitivity controls.
+• Non-Focus-Stealing Floating Mini Bar (Ctrl+Space):
+  Keep a compact bar above your browser or editor to dictate voice or convert selected text directly into any app without losing cursor focus.
+• Hardware-Aware Offline Model Manager:
+  Detects your PC RAM and CPU tier to recommend Fast or High-Accuracy ONNX models, downloaded on demand from pinned Hugging Face repositories with SHA-256 verification.
+• System Tray & Memory Optimization:
+  Minimizes cleanly to the Windows System Tray (Show hidden icons) so global shortcuts remain available while suspending background WebView memory and unloading idle ONNX models.
+• Built-In Privacy & Control:
+  Personal word corrections, local searchable history, Light & Dark Windows 11 themes, and Windows 11 rounded or sharp window corners.
+
+NOTE: Akshar downloads optional offline AI language and voice models (~13 MB to 309 MB each) when you choose them in the Setup Wizard or Offline Models tab. Once downloaded, all features work completely offline.
+
+
+--- C. WHAT'S NEW IN THIS VERSION (RELEASE NOTES FOR 0.1.0.0) ---
+Initial Microsoft Store release of Akshar Hindi & English Assistant:
+• Offline English ↔ Hindi translation (OPUS-MT & IndicTrans2) and Hinglish ↔ Hindi transliteration (Indic-Transliterate).
+• Live hands-free English voice typing with Moonshine Base EN INT8 and Hindi/English dictation with Whisper INT8.
+• Floating Mini Bar overlay with Ctrl+Space and Ctrl+Alt+Space global hotkeys.
+• Windows System Tray background mode with automatic memory suspension and idle model unloading.
+• Light/Dark Windows 11 themes, personal word corrections, local history, and About & Privacy view.
+
+
+--- D. PRODUCT FEATURES (BULLET POINTS IN PARTNER CENTER) ---
+1. 100% offline Hinglish <-> Hindi transliteration and English <-> Hindi translation
+2. Real-time hands-free English and Hindi voice dictation via ONNX Runtime
+3. Non-focus-stealing Floating Mini Bar for typing into any Windows app
+4. Automatic hardware detection & SHA-256 verified offline model manager
+5. Windows System Tray support with automatic idle memory reduction
+6. Zero telemetry, zero cloud uploads, and RAM-only microphone processing
+
+
+--- E. SEARCH TERMS (MAX 7 KEYWORDS) ---
+1. hindi
+2. hinglish
+3. transliteration
+4. translation
+5. voice dictation
+6. speech to text
+7. offline
+
+
+--- F. ADDITIONAL LICENSE TERMS / COPYRIGHT ---
+Copyright Notice:
+© 2026 nishantkumrmishra. Uses open-source Apache-2.0 and MIT licensed ONNX models (Indic-Transliterate, IndicTrans2, OPUS-MT, OpenAI Whisper INT8 exports, and Moonshine Base EN INT8). See LICENSES.md in the project repository for full attributions.
+
+Additional License Terms URL:
+https://github.com/nishantkumrmishra/Akshar/blob/main/LICENSES.md
+
+
+--- G. SCREENSHOTS (DESKTOP — UPLOAD ALL 8 IN ORDER, 1920x1080 PNG) ---
+Folder: D:\Hindi\docs\store\screenshots\
+
+1. File   : 01-converter-dark.png
+   Caption: 100% Offline English, Hindi & Hinglish workspace — transliterate and translate on-device via ONNX Runtime.
+
+2. File   : 02-voice-dictation-dark.png
+   Caption: Hands-free offline voice dictation using Moonshine Base EN INT8 and Whisper Hindi/English models.
+
+3. File   : 03-minibar-overlay.png
+   Caption: Non-focus-stealing Mini Bar (Ctrl+Space) — dictate or convert text directly inside browsers and desktop apps.
+
+4. File   : 04-offline-models-light.png
+   Caption: Hardware-aware local ONNX Model Manager with PC tier recommendations and SHA-256 verified downloads.
+
+5. File   : 05-history-light.png
+   Caption: Searchable local conversion history with one-click copy and quick reload into the Converter.
+
+6. File   : 06-settings-dark.png
+   Caption: Customizable global hotkeys, Hold/Toggle mic modes, personal word rules, and system tray controls.
+
+7. File   : 07-converter-light.png
+   Caption: Clean Windows 11 Light and Dark Fluent themes with auto-copy output and optional auto-convert.
+
+8. File   : 08-offline-models-dark.png
+   Caption: Choose lightweight OPUS-MT / Whisper Tiny or high-accuracy IndicTrans2 / Whisper Small offline packs.
+
+
+--- H. STORE LOGOS & PROMOTIONAL IMAGES (IF REQUESTED IN STORE LISTING) ---
+Folder: D:\Hindi\docs\store\logos\
+
+1. App Tile / Store Listing Icon (1:1, 300x300):
+   - Primary (Transparent): StoreLogo-300x300-transparent.png
+   - Dark Variation       : StoreLogo-300x300-dark.png
+   - Light Variation      : StoreLogo-300x300-light.png
+2. Box Art (1:1, 1080x1080):
+   - BoxArt-1080x1080.png
+3. Poster Art (2:3, 720x1080):
+   - PosterArt-720x1080.png
+4. Branded Key Art / Hero Promotional Banner (16:9, 1920x1080):
+   - HeroBanner-1920x1080.png
+
+
+================================================================================
+STEP 6: SUBMISSION OPTIONS -> NOTES FOR CERTIFICATION (VERY IMPORTANT)
+================================================================================
+Copy and paste this exact note into "Notes for certification" so reviewers
+understand `runFullTrust`, `microphone`, and on-demand ONNX downloads immediately:
+
+--- COPY BELOW ---
+Thank you for reviewing Akshar Hindi & English Assistant.
+
+1. Offline AI Model Downloads (First Launch / Setup Wizard):
+   To keep the Store package lightweight (~11 MB), Akshar does not pre-bundle ~500 MB+ of neural network weights inside the MSIX. On first launch, the Setup Wizard (or Offline Models tab) downloads user-selected ONNX models over HTTPS from pinned Hugging Face repositories and verifies every file with an exact SHA-256 checksum. After download, all transliteration, translation, and speech recognition run 100% offline on-device.
+
+2. Justification for `runFullTrust`:
+   Akshar includes a global floating Mini Bar and hotkey assistant (`Ctrl+Space` / `Ctrl+Alt+Space`). `runFullTrust` is required for Win32 `RegisterHotKey`, non-focus-stealing window flags (`WS_EX_NOACTIVATE`), UI Automation editable-field checks, and Unicode text insertion into external Windows text editors via `SendInput`. Akshar does not elevate to Administrator, modify system files, or run outside the user's session.
+
+3. Justification for `microphone`:
+   Microphone capture (`cpal` / Windows WASAPI) is active only when the user explicitly starts voice dictation or a microphone level test. Audio is processed strictly in system RAM and is never saved to disk or transmitted over any network.
+
+4. Dependencies:
+   Requires Microsoft Edge WebView2 Evergreen Runtime (standard on Windows 11 and broadly installed on Windows 10). No login or test credentials are required to test the application.
+--- END COPY ---
+
+
+================================================================================
+PRE-SUBMISSION QUICK CHECKLIST
+================================================================================
+[x] Package built & verified: D:\Hindi\src-tauri\target\release\bundle\msix\Akshar_0.1.0_x64.msix
+[x] Identity in AppxManifest matches Partner Center verbatim
+[x] Website live: https://nishantkumrmishra.github.io/Akshar/
+[x] Privacy Policy live: https://nishantkumrmishra.github.io/Akshar/privacy.html
+[x] 8 captioned 1920x1080 screenshots ready in D:\Hindi\docs\store\screenshots\
+[x] Store logo variations ready in D:\Hindi\docs\store\logos\
+[ ] Complete Pricing, Properties, Age Ratings, Upload Package, Store Listing in Partner Center
+[ ] Click "Submit to the Store"
+================================================================================
